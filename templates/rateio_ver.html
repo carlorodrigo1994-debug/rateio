@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block h1 %}Rateio {{ r.numero }} {% if r.status=='cancelado' %}<span class="tag vermelho">CANCELADO</span>{% endif %}{% endblock %}
+{% block acoes %}
+<a class="btn primario" href="{{ url_for('rateio_imprimir', rid=r.id) }}" target="_blank">🖨 Imprimir / PDF</a>
+<a class="btn" href="{{ url_for('rateio_excel', rid=r.id) }}">⬇ Excel</a>
+{% if r.empresa_id and can('gerar') %}<a class="btn" href="{{ url_for('nota_form', empresa=r.empresa_id) }}">Nova nota desta empresa</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% if r.status=='cancelado' %}<div class="alerta erro">Cancelado por {{ r.cancelado_por }} em {{ r.cancelado_em|dt }}. Motivo: {{ r.motivo_cancelamento }}</div>{% endif %}
+<div class="resumo-rateio card">
+  <div><span>Empresa</span><b>{% if r.empresa_id %}<a href="{{ url_for('empresa_ver', eid=r.empresa_id) }}">{{ r.empresa }}</a>{% else %}{{ r.empresa or r.fornecedor }}{% endif %}</b></div>
+  <div><span>CNPJ</span><b>{{ r.cnpj or '—' }}</b></div>
+  <div><span>Nota fiscal</span><b>{{ r.nf_numero or '—' }}{% if r.nf_data %} · {{ r.nf_data|d }}{% endif %}</b></div>
+  <div><span>Competência</span><b>{{ r.competencia|comp }}</b></div>
+  <div><span>Valor total da nota</span><b class="grande">{{ r.valor_total|money }}</b></div>
+  <div><span>Emitido por</span><b>{{ r.criado_por }} · {{ r.criado_em|dt }}</b></div>
+</div>
+{% if r.observacao %}<div class="alerta info">Observação: {{ r.observacao }}</div>{% endif %}
+<div class="grid2 larga-esq">
+<div>
+{% for sv in servs %}{% set s = sv.s %}
+<section class="card">
+  <div class="card-h"><h3>{% if s.criterio %}<span class="tag azul">{{ s.criterio }}</span> {% endif %}{{ s.servico }}</h3><b class="mono">{{ s.valor|money }}</b></div>
+  <p class="muted pequeno">Conta contábil: {{ s.conta_contabil or '—' }} · {{ sv.metodo }}</p>
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">% do rateio</th><th class="r">Valor (R$)</th></tr></thead>
+    <tbody>{% for i in sv.itens %}<tr><td class="mono">{{ i.cc_codigo }}</td><td>{{ i.cc_nome }}</td><td class="muted">{{ i.unidade }}</td><td class="r mono">{{ i.percentual|pct }}</td><td class="r mono">{{ i.valor|num }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td></td><td>SUBTOTAL ({{ sv.itens|length }} CC)</td><td></td><td class="r mono">{{ sv.itens|sum(attribute='percentual')|pct }}</td><td class="r mono">{{ sv.itens|sum(attribute='valor')|num }}</td></tr></tfoot>
+  </table></div>
+</section>
+{% endfor %}
+{% if servs|length > 1 %}
+<section class="card">
+  <h3>Consolidado da nota por centro de custo</h3>
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">% da nota</th><th class="r">Valor (R$)</th></tr></thead>
+    <tbody>{% for i in consolidado %}<tr><td class="mono">{{ i.cc_codigo }}</td><td>{{ i.cc_nome }}</td><td class="muted">{{ i.unidade }}</td><td class="r mono">{{ i.percentual|pct }}</td><td class="r mono">{{ i.valor|num }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td></td><td>TOTAL DA NOTA</td><td></td><td class="r mono">{{ consolidado|sum(attribute='percentual')|pct }}</td><td class="r mono">{{ consolidado|sum(attribute='valor')|num }}</td></tr></tfoot>
+  </table></div>
+</section>
+{% endif %}
+</div>
+<div>
+<section class="card">
+  <h3>🧾 Controle orçamentário</h3>
+  {% if nf_controle %}
+    <p><span class="tag verde">✓ já lançada</span> Esta nota está no controle de notas fiscais.</p>
+    <a class="btn mini" href="{{ url_for('nota_ver', nid=nf_controle.id) }}">Ver no controle de notas →</a>
+  {% elif r.status == 'cancelado' %}
+    <p class="muted pequeno">Rateio cancelado — não vai para o controle de notas.</p>
+  {% elif can('gerar') %}
+    <p class="muted pequeno">Leve esta nota para o controle de notas fiscais (protocolo e indicadores), já com a divisão por centro de custo deste rateio.</p>
+    <a class="btn primario mini" href="{{ url_for('nota_form', rateio=r.id) }}">Enviar para o controle de NFs</a>
+  {% else %}<p class="muted pequeno">Ainda não está no controle de notas.</p>{% endif %}
+</section>
+<section class="card">
+  <h3>Resumo por unidade</h3>
+  <table class="tabela"><tbody>{% for u, v in por_unidade.items() %}<tr><td>{{ u }}</td><td class="r mono">{{ v[0]|pct(2) }}</td><td class="r mono">{{ v[1]|money }}</td></tr>{% endfor %}</tbody></table>
+</section>
+<section class="card" id="anexos">
+  <h3>Anexos {% if anexos %}<span class="tag">{{ anexos|length }}</span>{% endif %}</h3>
+  {% if anexos %}<ul class="anexos">{% for a in anexos %}
+    <li><a href="{{ url_for('anexo_baixar', aid=a.id) }}" target="_blank">{{ '📄' if a.arquivo.endswith('.pdf') else ('🧾' if a.arquivo.endswith('.xml') else '🖼') }} {{ a.nome_original }}</a>
+      <small class="muted">{{ (a.tamanho/1024)|round|int }} KB · {{ a.enviado_por }} · {{ a.enviado_em|dt }}</small>
+      {% if can('gerar') and (user.perfil=='admin' or a.enviado_por==user.nome) %}
+      <form method="post" action="{{ url_for('anexo_remover', aid=a.id) }}" onsubmit="return confirm('Remover o anexo {{ a.nome_original }}?')" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="x" title="Remover">✕</button></form>{% endif %}
+    </li>{% endfor %}</ul>
+  {% else %}<p class="muted pequeno">Nenhum arquivo anexado. Anexe a NF (PDF/foto) ou o XML da NF-e para ficar junto do rateio.</p>{% endif %}
+  {% if can('gerar') %}
+  <form method="post" action="{{ url_for('anexo_enviar', rid=r.id) }}" enctype="multipart/form-data" class="form">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="file" name="arquivo" multiple required accept=".pdf,.png,.jpg,.jpeg,.xml,application/pdf,image/*">
+    <button class="btn">📎 Anexar</button>
+  </form>{% endif %}
+</section>
+{% if r.status=='emitido' and can('cancelar') %}
+<section class="card">
+  <h3>Cancelar rateio</h3>
+  <form method="post" action="{{ url_for('rateio_cancelar', rid=r.id) }}" class="form" onsubmit="return confirm('Cancelar o rateio {{ r.numero }}?')">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Motivo<input name="motivo" required maxlength="300"></label>
+    <button class="btn perigo">Cancelar rateio</button>
+  </form>
+  <p class="muted pequeno">O rateio cancelado continua no histórico, marcado como cancelado.</p>
+</section>
+{% endif %}
+{% if can('usuarios') %}
+<section class="card zona-perigo" id="apagar">
+  <h3>Apagar rateio</h3>
+  <p class="muted pequeno">Remove o rateio do histórico <b>definitivamente</b>. Só o administrador pode fazer isso, confirmando a própria senha. O registro do que foi apagado fica na Auditoria.</p>
+  <form method="post" action="{{ url_for('rateio_apagar', rid=r.id) }}" class="form" onsubmit="return confirm('Apagar DEFINITIVAMENTE o rateio {{ r.numero }}? Não dá para desfazer.')">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Motivo<input name="motivo" maxlength="300" placeholder="Ex.: lançado em duplicidade"></label>
+    <label>Sua senha<input type="password" name="senha" required autocomplete="current-password"></label>
+    <button class="btn perigo">🗑 Apagar definitivamente</button>
+  </form>
+</section>
+{% endif %}
+</div>
+</div>
+{% endblock %}

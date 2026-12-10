@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block h1 %}{{ p.nome }}{% if not p.ativo %} <span class="tag">inativo</span>{% endif %}{% endblock %}
+{% block acoes %}{% if can('cadastros') %}<a class="btn" href="{{ url_for('padrao_form', pid=p.id) }}">✎ Editar rateio padrão</a>{% endif %}<a class="btn" href="{{ url_for('padroes') }}">← Rateios padrão</a>{% endblock %}
+{% block content %}
+{% if p.pendencia %}<div class="alerta aviso"><b>Pendência:</b> {{ p.pendencia }}</div>{% endif %}
+<div class="resumo-rateio card">
+  <div><span>Tipo de custo</span><b>{{ p.tipo_nome or '—' }}</b></div>
+  <div><span>Abrangência</span><b>{{ abrangencia }}</b></div>
+  <div><span>Critério</span><b>{{ METODOS.get(p.metodo) }}</b></div>
+  <div><span>Centros de custo</span><b>{% if p.escopo == 'lista' %}lista escolhida{% else %}todos os ativos da abrangência{% if p.so_assistencial %} · só assistenciais{% endif %}{% endif %}</b></div>
+</div>
+{% if p.obs %}<div class="alerta info">{{ p.obs }}</div>{% endif %}
+<section class="card">
+  <h3>Serviços das empresas que usam este rateio</h3>
+  {% if servs %}<ul class="lista-simples">{% for s in servs %}<li><a href="{{ url_for('contrato_ver', cid=s.id) }}">{{ s.empresa_nome }} · {{ (s.criterio ~ ' ') if s.criterio }}{{ s.servico }}</a>{% if not s.ativo %} <span class="tag">inativo</span>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="vazio">Nenhum serviço usa este rateio ainda. Em “Rateios por empresa”, edite o serviço e escolha este rateio padrão.</p>{% endif %}
+</section>
+<section class="card">
+  <div class="card-h"><h3>Simulação</h3>
+    <form class="inline"><label>Valor R$ <input name="valor" value="{{ valor|num }}" size="12" inputmode="decimal"></label><button class="btn mini">Calcular</button></form></div>
+  {% for a in avisos %}<div class="alerta aviso">{{ a }}</div>{% endfor %}
+  {% if por_un|length > 1 %}<p class="pequeno">{% for u, x in por_un.items() %}<b>{{ u }}</b>: {{ x[2] }} CC · {{ x[0]|pct(2) }} · {{ x[1]|money }}{{ ' | ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if itens %}
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">{{ BASE_LABEL.get(p.metodo, 'Base') }}</th><th class="r">%</th><th class="r">Valor (R$)</th></tr></thead>
+    <tbody>{% for i in itens %}<tr><td class="mono">{{ i.cc_codigo }}</td><td>{{ i.cc_nome }}</td><td class="muted">{{ i.unidade }}</td><td class="r mono">{{ i.base|num(2) }}</td><td class="r mono">{{ i.percentual|pct }}</td><td class="r mono">{{ i.valor|num }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td></td><td>TOTAL ({{ itens|length }} CC)</td><td></td><td></td><td class="r mono">{{ itens|sum(attribute='percentual')|pct }}</td><td class="r mono">{{ itens|sum(attribute='valor')|num }}</td></tr></tfoot>
+  </table></div>
+  {% endif %}
+</section>
+{% endblock %}

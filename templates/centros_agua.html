@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block h1 %}Centros de custo{% endblock %}
+{% block acoes %}<a class="btn" href="{{ url_for('centros_agua', exportar=1) }}">⬇ Excel</a>{% endblock %}
+{% block content %}
+{% include "_abas_centros.html" %}
+<div class="alerta info">
+  Informe a <b>base de água</b> de cada centro de custo. Pode ser o consumo (m³/mês), o percentual ou qualquer peso: o sistema calcula o <b>% de cada CC</b> sobre o total.
+  Quem fica vazio ou zero <b>não entra</b> no rateio de água.
+  {% if usam %}<br>Serviços que usam esta tabela: {% for c in usam %}<a href="{{ url_for('contrato_ver', cid=c.id) }}"><b>{{ c.criterio }}</b> {{ c.empresa_nome }} · {{ c.servico }}</a>{{ ', ' if not loop.last }}{% endfor %}.
+  {% else %}<br>⚠ Nenhum serviço usa esta tabela ainda. No serviço de água, escolha a regra "Proporcional à base de água".{% endif %}
+</div>
+<form method="post" id="form-agua">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<div class="kpis">
+  <div class="kpi"><span>Total da base</span><strong id="k-total">{{ total|num }}</strong><small id="k-unid">{{ unidade_medida or 'peso' }}</small></div>
+  <div class="kpi"><span>CCs no rateio de água</span><strong id="k-n">{{ rows|selectattr('base_agua')|list|length }}</strong><small>de {{ rows|length }} ativos</small></div>
+  <div class="kpi" id="k-uni-box"><span>Por unidade</span><div id="k-uni" class="pequeno"></div></div>
+</div>
+<section class="card">
+  <div class="barra-ferramentas">
+    <input id="busca-agua" placeholder="Filtrar código ou nome..." size="28">
+    <select id="filtro-unidade" name="filtro_unidade"><option value="">Todas as unidades</option>{% for u in rows|map(attribute='unidade_nome')|unique %}<option {{ 'selected' if request.args.unidade==u }}>{{ u }}</option>{% endfor %}</select>
+    <label class="inline-l">Unidade de medida <input name="unidade_medida" id="unid-medida" value="{{ unidade_medida }}" placeholder="ex.: m³/mês, %, pontos" size="14"></label>
+    {% if can('cadastros') %}
+    <span class="sep"></span>
+    <button type="button" class="btn" id="btn-area" title="Preenche a base com a área total (m²) de cada CC visível">Copiar área (m²)</button>
+    <button type="button" class="btn" id="btn-zerar" title="Zera os CCs visíveis">Zerar visíveis</button>
+    {% endif %}
+  </div>
+  <div class="tabela-wrap"><table class="tabela compacta" id="tab-agua">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th class="r">Área (m²)</th><th style="width:150px" class="r">Base água</th><th class="r" style="width:110px">% do rateio</th><th style="width:160px"></th></tr></thead>
+    {% for u, grupo in rows|groupby('unidade_nome') %}
+    <tbody class="grupo" data-unidade="{{ u }}">
+      <tr class="linha-empresa"><td colspan="3"><b>{{ u or 'Sem unidade' }}</b></td><td class="r mono sub-base"></td><td class="r mono sub-pct"></td><td></td></tr>
+      {% for r in grupo %}
+      <tr class="lin" data-busca="{{ r.codigo }} {{ r.nome|lower }}">
+        <td class="mono">{{ r.codigo }}</td><td>{{ r.nome }}</td>
+        <td class="r mono muted area" data-area="{{ r.area_m2 or 0 }}">{{ r.area_m2|num if r.area_m2 else '—' }}</td>
+        <td class="r"><input class="inp-agua r" name="agua_{{ r.id }}" value="{{ r.base_agua|ed(4) }}" inputmode="decimal" {{ 'readonly' if not can('cadastros') }}></td>
+        <td class="r mono pct"></td><td><span class="barra-pct"></span></td>
+      </tr>{% endfor %}
+    </tbody>
+    {% endfor %}
+    <tfoot><tr><td></td><td>TOTAL</td><td></td><td class="r mono" id="f-total"></td><td class="r mono">100,0000%</td><td></td></tr></tfoot>
+  </table></div>
+</section>
+{% if can('cadastros') %}<div class="acoes-form barra-salvar"><span class="muted pequeno" id="msg-mud"></span><button class="btn primario grande">Salvar rateio de água</button></div>{% endif %}
+</form>
+{% endblock %}
+{% block scripts %}<script>
+(function(){
+  const inps = [...document.querySelectorAll('.inp-agua')];
+  const orig = inps.map(i => i.value);
+  const fmt4 = v => v.toLocaleString('pt-BR', {minimumFractionDigits: 4, maximumFractionDigits: 4});
+  function calc(){
+    let tot = 0; inps.forEach(i => { const v = parseNum(i.value); i.classList.toggle('invalido', i.value.trim() !== '' && (isNaN(v) || v < 0)); if (v > 0) tot += v; });
+    let n = 0, porU = {};
+    document.querySelectorAll('tbody.grupo').forEach(g => {
+      let sub = 0;
+      g.querySelectorAll('tr.lin').forEach(tr => {
+        const v = parseNum(tr.querySelector('.inp-agua').value) || 0, p = tot > 0 && v > 0 ? v / tot * 100 : 0;
+        sub += v > 0 ? v : 0; if (v > 0) n++;
+        tr.querySelector('.pct').textContent = p ? fmt4(p) + '%' : '';
+        const b = tr.querySelector('.barra-pct'); b.style.width = Math.min(150, p * 6) + 'px'; b.style.display = p ? 'inline-block' : 'none';
+        tr.classList.toggle('sem-base', !(v > 0));
+      });
+      g.querySelector('.sub-base').textContent = sub ? fmtNum(sub,2) : '';
+      g.querySelector('.sub-pct').textContent = tot ? fmt4(sub / tot * 100) + '%' : '';
+      porU[g.dataset.unidade || 'Sem unidade'] = tot ? sub / tot * 100 : 0;
+    });
+    document.getElementById('k-total').textContent = fmtNum(tot,2);
+    document.getElementById('f-total').textContent = fmtNum(tot,2);
+    document.getElementById('k-n').textContent = n;
+    document.getElementById('k-uni').innerHTML = Object.entries(porU).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1])
+      .map(([u, p]) => `${esc(u)}: <b>${p.toLocaleString('pt-BR', {maximumFractionDigits: 2})}%</b>`).join('<br>') || '—';
+    const mud = inps.filter((i, k) => i.value !== orig[k]).length;
+    const m = document.getElementById('msg-mud'); if (m) m.textContent = mud ? `${mud} alteração(ões) não salva(s)` : '';
+  }
+  function visiveis(){ return inps.filter(i => i.closest('tr').style.display !== 'none' && i.closest('tbody').style.display !== 'none'); }
+  function filtra(){
+    const t = norm(document.getElementById('busca-agua').value), u = document.getElementById('filtro-unidade').value;
+    document.querySelectorAll('tbody.grupo').forEach(g => {
+      let vis = 0; const okU = !u || g.dataset.unidade === u;
+      g.querySelectorAll('tr.lin').forEach(tr => { const ok = okU && (!t || norm(tr.dataset.busca).includes(t)); tr.style.display = ok ? '' : 'none'; if (ok) vis++; });
+      g.style.display = vis ? '' : 'none';
+    });
+  }
+  inps.forEach(i => i.addEventListener('input', calc));
+  document.getElementById('busca-agua').addEventListener('input', filtra);
+  document.getElementById('filtro-unidade').addEventListener('change', filtra);
+  document.getElementById('unid-medida').addEventListener('input', e => document.getElementById('k-unid').textContent = e.target.value || 'peso');
+  const ba = document.getElementById('btn-area'), bz = document.getElementById('btn-zerar');
+  if (ba) ba.onclick = () => { if (!confirm('Preencher a base de água com a área (m²) dos CCs visíveis?')) return;
+    visiveis().forEach(i => { const a = +i.closest('tr').querySelector('.area').dataset.area; i.value = a ? fmtNum(a,2) : ''; }); calc(); };
+  if (bz) bz.onclick = () => { if (!confirm('Zerar a base de água dos CCs visíveis?')) return; visiveis().forEach(i => i.value = ''); calc(); };
+  window.addEventListener('beforeunload', e => { if (inps.some((i, k) => i.value !== orig[k]) && !window._salvando) { e.preventDefault(); e.returnValue = ''; } });
+  document.getElementById('form-agua').addEventListener('submit', () => window._salvando = true);
+  filtra(); calc();
+})();
+</script>{% endblock %}

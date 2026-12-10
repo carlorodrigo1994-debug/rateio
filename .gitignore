@@ -1,0 +1,13 @@
+.secret_key
+.senha_inicial_admin
+.venv/
+__pycache__/
+*.pyc
+rateio.db*
+*.db
+anexos/
+backups/
+recebidos/
+uploads/
+planilhas/
+importacao_relatorio.txt

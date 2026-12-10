@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block h1 %}Empresas{% endblock %}
+{% block acoes %}{% if can('cadastros') %}<a class="btn primario" href="{{ url_for('empresa_form') }}">＋ Nova empresa</a>{% endif %}{% endblock %}
+{% block content %}
+<form class="filtros card">
+  <input name="busca" placeholder="Empresa, CNPJ, serviço, critério..." value="{{ request.args.busca or '' }}">
+  <select name="situacao">{% for k, v in [('ativos','Ativas'),('inativos','Inativas'),('todos','Todas')] %}<option value="{{ k }}" {{ 'selected' if request.args.get('situacao','ativos')==k }}>{{ v }}</option>{% endfor %}</select>
+  <button class="btn">Filtrar</button>
+</form>
+<section class="card">
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Empresa</th><th>CNPJ</th><th>Serviços / critérios</th><th class="r">Valor mensal</th><th>Último rateio</th><th></th></tr></thead>
+    <tbody>{% for e in rows %}
+    <tr class="{{ 'inativo' if not e.ativo }}">
+      <td><a href="{{ url_for('empresa_ver', eid=e.id) }}"><b>{{ e.nome }}</b></a>{% if e.contrato == 0 %} <span class="tag cinza" title="empresa sem contrato — compra por O.C">sem contrato</span>{% endif %}{% if e.n_pend %} <span class="tag amarelo">{{ e.n_pend }} pendência(s)</span>{% endif %}</td>
+      <td class="mono muted">{{ e.cnpj or '' }}</td>
+      <td><b>{{ e.n_serv }}</b> <span class="muted pequeno">{{ e.criterios or '' }}</span></td>
+      <td class="r mono">{{ e.mensal|money }}</td>
+      <td class="muted">{{ e.ultimo|dt if e.ultimo else '—' }}</td>
+      <td class="nowrap">{% if can('gerar') and e.ativo and e.n_serv %}<a class="btn mini" href="{{ url_for('nota_form', empresa=e.id) }}">Lançar nota</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+    <tfoot><tr><td>{{ rows|length }} empresa(s)</td><td></td><td>{{ rows|sum(attribute='n_serv') }} serviço(s)</td><td class="r mono">{{ rows|sum(attribute='mensal')|money }}</td><td colspan="2"></td></tr></tfoot>
+  </table></div>
+</section>
+{% endblock %}

@@ -1,0 +1,4 @@
+{% extends "base.html" %}
+{% block h1 %}{{ titulo }}{% endblock %}
+{% block content %}<div class="card"><p>{{ msg }}</p><a class="btn" href="{{ url_for('painel') }}">Voltar ao painel</a></div>{% endblock %}
+{% block publico %}<div class="login-wrap"><div class="login-card"><h2>{{ titulo }}</h2><p>{{ msg }}</p><a class="btn" href="{{ url_for('login') }}">Entrar</a></div></div>{% endblock %}

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block h1 %}Indicadores de custo com manutenção{% endblock %}
+{% block acoes %}<a class="btn" href="?{{ request.query_string.decode() }}&exportar=1">⬇ Exportar Excel</a>{% endblock %}
+{% block content %}
+<form class="filtros card">
+  <label class="inline-l">Ano <select name="ano">{% for a in anos %}<option {{ 'selected' if a==d.ano }}>{{ a }}</option>{% endfor %}</select></label>
+  <label class="inline-l">Mês <select name="mes"><option value="">Ano todo</option>{% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if d.mes==m }}>{{ MESES[m] }}</option>{% endfor %}</select></label>
+  <select name="categoria"><option value="">Todas as categorias</option>{% for c in categorias %}<option value="{{ c.id }}" {{ 'selected' if request.args.categoria==(c.id|string) }}>{{ c.nome }}</option>{% endfor %}</select>
+  <input name="fornecedor" list="lista-forn" placeholder="Fornecedor" value="{{ request.args.fornecedor or '' }}">
+  <input name="cc" list="lista-cc" placeholder="Centro de custo" value="{{ request.args.cc or '' }}">
+  <button class="btn primario">Aplicar</button>{% if request.args %}<a href="{{ url_for('nf_indicadores') }}">limpar</a>{% endif %}
+  <datalist id="lista-forn">{% for f in fornecedores %}<option value="{{ f }}">{% endfor %}</datalist>
+  <datalist id="lista-cc">{% for x in ccs %}<option value="{{ x.codigo }} - {{ x.nome }}">{% endfor %}</datalist>
+</form>
+{% if d.cc %}<div class="alerta info">Filtrando pelo centro de custo <b>{{ d.cc }}</b>: todos os valores abaixo são a parte <b>rateada</b> para esse centro, não o valor cheio das notas.</div>{% endif %}
+
+<div class="kpis">
+  <div class="kpi"><span>Custo total</span><strong>{{ d.total|money }}</strong><small>{{ d.periodo }}</small></div>
+  <div class="kpi"><span>Notas fiscais</span><strong>{{ d.qtd }}</strong><small>{{ d.periodo }}</small></div>
+  <div class="kpi"><span>Ticket médio</span><strong>{{ d.ticket|money }}</strong><small>valor médio por nota</small></div>
+  {% if d.mes %}
+  <div class="kpi"><span>vs mês anterior</span>
+    {% if d.var_mes is none %}<strong class="menor">—</strong><small>sem valor no mês anterior</small>
+    {% else %}<strong>{{ '▲' if d.var_mes > 0 else ('▼' if d.var_mes < 0 else '') }} {{ d.var_mes|abs|pct(1) }}</strong><small>{{ 'aumento' if d.var_mes > 0 else ('redução' if d.var_mes < 0 else 'igual') }} em relação a {{ MESES[d.mes - 1] if d.mes > 1 else 'Dezembro' }}</small>{% endif %}</div>
+  {% else %}
+  {% set meses_com = d.por_mes|selectattr('v')|list %}
+  <div class="kpi"><span>Média mensal</span><strong>{{ (d.total / (meses_com|length) if meses_com else 0)|money }}</strong><small>{{ meses_com|length }} mês(es) com notas</small></div>
+  {% endif %}
+</div>
+
+<section class="card">
+  <div class="card-h"><h3>Custo por mês · {{ d.ano }}</h3><span class="muted pequeno">passe o mouse nas colunas · ▲▼ = variação em relação ao mês anterior</span></div>
+  {% if d.max_mes > 0 %}
+  <div class="graf-colunas" role="img" aria-label="Custo por mês em {{ d.ano }}">
+    {% for x in d.por_mes %}
+    {% set alt = (x.v / d.max_mes * 100) if d.max_mes else 0 %}
+    <div class="gc-col {{ 'sel' if d.mes==x.m }} {{ 'futuro' if x.futuro }}" data-tip="{{ MESES[x.m] }}/{{ d.ano }}: {{ x.v|money }}{% if x.var is not none %} ({{ '+' if x.var > 0 }}{{ x.var|num(1) }}% vs mês anterior){% endif %}">
+      <div class="gc-valor">{% if x.v and (d.mes==x.m or x.v == d.max_mes) %}{{ (x.v / 1000)|num(1) }} mil{% endif %}</div>
+      <div class="gc-area"><div class="gc-barra" style="height:{{ [alt, 0.8 if x.v else 0]|max|round(2) }}%"></div></div>
+      <a class="gc-mes" href="?{{ request.query_string.decode()|replace('mes=' ~ (d.mes or ''), '') }}&mes={{ x.m }}">{{ x.nome }}</a>
+      <div class="gc-var {{ 'sobe' if x.var and x.var > 0 else ('desce' if x.var and x.var < 0 else '') }}">{% if x.var is not none and x.v %}{{ '▲' if x.var > 0 else '▼' }}{{ x.var|abs|num(0) }}%{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <details class="tabela-graf"><summary>Ver em tabela</summary>
+    <table class="tabela compacta"><thead><tr><th>Mês</th><th class="r">Custo</th><th class="r">Variação</th></tr></thead>
+    <tbody>{% for x in d.por_mes %}<tr><td>{{ MESES[x.m] }}</td><td class="r mono">{{ x.v|money }}</td><td class="r mono">{% if x.var is not none %}{{ '+' if x.var > 0 }}{{ x.var|num(1) }}%{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table>
+  </details>
+  {% else %}<p class="vazio">Nenhuma nota lançada em {{ d.ano }} com estes filtros.</p>{% endif %}
+</section>
+
+{% macro barras(linhas, total, link=None) %}
+  {% set mx = (linhas|map(attribute='v')|max) if linhas else 0 %}
+  <table class="tabela compacta graf-barras">
+    <tbody>{% for r in linhas %}<tr data-tip="{{ r.nome }}: {{ r.v|money }} · {{ r.n }} nota(s)">
+      <td class="gb-nome">{% if link %}<a href="{{ link(r) }}">{{ r.nome }}</a>{% else %}{{ r.nome }}{% endif %}</td>
+      <td class="gb-barra"><span style="width:{{ [(r.v / mx * 100) if mx else 0, 0.5]|max|round(2) }}%"></span></td>
+      <td class="r mono nowrap">{{ r.v|money }}</td>
+      <td class="r muted pequeno nowrap">{{ (r.v / total * 100 if total else 0)|num(1) }}%</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+{% endmacro %}
+
+<div class="grid2">
+  <section class="card">
+    <h3>Custo por categoria</h3>
+    {% if d.cat %}{{ barras(d.cat, d.total) }}{% else %}<p class="vazio">Sem dados.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h3>Contratos × O.C</h3>
+    {% set c = d.docs.get('contrato') %}{% set o = d.docs.get('oc') %}
+    {% set vc = c.v if c else 0 %}{% set vo = o.v if o else 0 %}
+    <div class="doc-comp">
+      <div><span>Contratos</span><b>{{ vc|money }}</b><small>{{ c.n if c else 0 }} nota(s)</small></div>
+      <div><span>O.C</span><b>{{ vo|money }}</b><small>{{ o.n if o else 0 }} nota(s)</small></div>
+    </div>
+    {% if vc + vo > 0 %}
+    <div class="barra-empilhada" title="Contratos {{ (vc / (vc + vo) * 100)|num(1) }}% · O.C {{ (vo / (vc + vo) * 100)|num(1) }}%">
+      <i class="be-a" style="width:{{ (vc / (vc + vo) * 100)|round(2) }}%"></i><i class="be-b" style="width:{{ (vo / (vc + vo) * 100)|round(2) }}%"></i>
+    </div>
+    <div class="legenda-be"><span><i class="be-a"></i> Contratos {{ (vc / (vc + vo) * 100)|num(1) }}%</span><span><i class="be-b"></i> O.C {{ (vo / (vc + vo) * 100)|num(1) }}%</span></div>
+    {% endif %}
+  </section>
+</div>
+
+<div class="grid2">
+  <section class="card">
+    <h3>Top 10 fornecedores</h3>
+    {% if d.forn %}{{ barras(d.forn, d.total) }}{% else %}<p class="vazio">Sem dados.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h3>Top 10 centros de custo <small class="muted">(valor rateado)</small></h3>
+    {% if d.top_cc %}{{ barras(d.top_cc, d.total) }}{% else %}<p class="vazio">Sem dados.</p>{% endif %}
+    {% if d.sem_cc and d.sem_cc.n %}<p class="alerta aviso pequeno">{{ d.sem_cc.n }} nota(s) somando {{ d.sem_cc.v|money }} estão sem centro de custo (pendentes de revisão) e não entram neste ranking. <a href="{{ url_for('notas', situacao='pendente') }}">Revisar</a></p>{% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-h"><h3>Vencimentos</h3><span class="muted pequeno">a partir de hoje ({{ hoje.strftime('%d/%m/%Y') }}), independente do período escolhido</span></div>
+  <div class="kpis">
+    <div class="kpi kpi-vermelho"><span>Vencidas sem protocolo</span><strong>{{ d.resumo_venc.vencida.n }}</strong><small>{{ d.resumo_venc.vencida.v|money }}</small></div>
+    <div class="kpi alerta-kpi"><span>Vencem em até 7 dias</span><strong>{{ d.resumo_venc['7'].n }}</strong><small>{{ d.resumo_venc['7'].v|money }}</small></div>
+    <div class="kpi"><span>Vencem em até 30 dias</span><strong>{{ d.resumo_venc['30'].n }}</strong><small>{{ d.resumo_venc['30'].v|money }}</small></div>
+  </div>
+  {% if d.lista_venc %}
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Situação</th><th>Vencimento</th><th>Fornecedor</th><th>NF</th><th class="r">Valor</th><th>Protocolo</th></tr></thead>
+    <tbody>{% for x in d.lista_venc %}<tr>
+      <td>{% if x.st=='vencida' %}<span class="tag vermelho">⚠ vencida há {{ -x.dias }} dia(s)</span>{% elif x.st=='7' %}<span class="tag amarelo">⏱ {{ 'hoje' if x.dias == 0 else 'em ' ~ x.dias ~ ' dia(s)' }}</span>{% else %}<span class="tag azul">em {{ x.dias }} dias</span>{% endif %}</td>
+      <td>{{ x.n.vencimento|d }}</td><td>{{ x.n.fornecedor }}</td><td><a href="{{ url_for('nota_ver', nid=x.n.id) }}">{{ x.n.numero }}</a></td>
+      <td class="r mono">{{ x.valor|money }}</td><td>{% if x.n.protocolo_codigo %}<span class="tag verde">{{ x.n.protocolo_codigo }}</span>{% else %}<span class="muted">sem protocolo</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="muted pequeno">“Vencida” = já passou do vencimento e a nota ainda não foi entregue em protocolo. Depois de protocolada, ela sai desta lista.</p>
+  {% else %}<p class="vazio">Nenhuma nota vencida ou a vencer nos próximos 30 dias.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block h1 %}🏗 {{ o.nome }}{% endblock %}
+{% block acoes %}
+{% if can('gerar') %}<a class="btn primario" href="{{ url_for('nota_form', obra=o.id) }}">＋ Lançar nota desta obra</a>{% endif %}
+<a class="btn" href="?exportar=1">⬇ Excel</a><a class="btn" href="{{ url_for('obras') }}">← Obras</a>
+{% endblock %}
+{% block content %}
+<div class="resumo-rateio card">
+  <div><span>Unidade</span><b>{{ o.unidade_nome or '—' }}</b></div>
+  <div><span>Situação</span><b>{{ SITUACOES.get(o.situacao, o.situacao) }}{{ ' (inativa)' if not o.ativo }}</b></div>
+  <div><span>Valor previsto</span><b>{{ o.valor_previsto|money if o.valor_previsto else '—' }}</b></div>
+  <div><span>Gasto (notas)</span><b class="grande">{{ total|money }}</b></div>
+  <div><span>{% if o.valor_previsto %}Saldo{% else %}Notas{% endif %}</span><b>{% if o.valor_previsto %}<span class="{{ 'txt-erro' if o.valor_previsto - total < 0 }}">{{ (o.valor_previsto - total)|money }} ({{ (total / o.valor_previsto * 100)|num(1) }}% executado)</span>{% else %}{{ notas|length }}{% endif %}</b></div>
+</div>
+{% if o.descricao %}<div class="alerta info">{{ o.descricao }}</div>{% endif %}
+{% if notas %}
+<div class="grid2">
+  <section class="card"><h3>Por recurso</h3>
+    <table class="tabela compacta graf-barras"><tbody>{% for nome, v in por_rec %}<tr data-tip="{{ nome }}: {{ v|money }}"><td class="gb-nome">{{ nome }}</td><td class="gb-barra"><span style="width:{{ (v / por_rec[0][1] * 100)|round(2) }}%"></span></td><td class="r mono nowrap">{{ v|money }}</td><td class="r muted pequeno nowrap">{{ (v / total * 100)|num(1) }}%</td></tr>{% endfor %}</tbody></table>
+  </section>
+  <section class="card"><h3>Por fornecedor</h3>
+    <table class="tabela compacta graf-barras"><tbody>{% for nome, v in por_forn %}<tr data-tip="{{ nome }}: {{ v|money }}"><td class="gb-nome">{{ nome }}</td><td class="gb-barra"><span style="width:{{ (v / por_forn[0][1] * 100)|round(2) }}%"></span></td><td class="r mono nowrap">{{ v|money }}</td><td class="r muted pequeno nowrap">{{ (v / total * 100)|num(1) }}%</td></tr>{% endfor %}</tbody></table>
+  </section>
+</div>
+{% endif %}
+<section class="card">
+  <h3>Notas fiscais da obra</h3>
+  {% if notas %}
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Emissão</th><th>NF</th><th>Fornecedor</th><th>Recurso</th><th>Descrição</th><th class="r">Valor</th><th>Protocolo</th></tr></thead>
+    <tbody>{% for n in notas %}<tr><td>{{ n.data_emissao|d }}</td><td><a href="{{ url_for('nota_ver', nid=n.id) }}">{{ n.numero }}</a></td><td>{{ n.fornecedor }}</td><td>{{ n.recurso_nome or '—' }}</td><td class="pequeno">{{ n.descricao or '' }}</td><td class="r mono">{{ n.valor|money }}</td><td>{{ n.data_protocolo|d }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td colspan="5">{{ notas|length }} nota(s)</td><td class="r mono"><b>{{ total|money }}</b></td><td></td></tr></tfoot>
+  </table></div>
+  {% else %}<p class="vazio">Nenhuma nota lançada para esta obra ainda.</p>{% endif %}
+</section>
+{% endblock %}

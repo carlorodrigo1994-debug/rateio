@@ -1,0 +1,508 @@
+{% extends "base.html" %}
+{% block h1 %}{{ 'Editar nota fiscal ' ~ n.numero if n else 'Lançar nota fiscal' }}{% endblock %}
+{% block acoes %}<a class="btn" href="{{ url_for('nota_ver', nid=n.id) if n else url_for('notas') }}">← Voltar</a>{% endblock %}
+{% block content %}
+<form method="post" id="form-nf" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="rateio_id" value="{{ form.rateio_id or '' }}">
+  {% if form.rateio_id %}<div class="alerta info">Nota vinda do rateio de contrato <b>{{ form.obs }}</b> — a divisão por centro de custo já veio preenchida com os valores do rateio. Confira a categoria e o vencimento.</div>{% endif %}
+  {% if n and n.protocolo_id %}<div class="alerta aviso">Esta nota já saiu no protocolo <b>{{ n.protocolo_codigo }}</b>. Alterações não mudam o protocolo já impresso.</div>{% endif %}
+  <input type="hidden" name="chave_acesso" id="chave-acesso" value="{{ form.chave_acesso or '' }}">
+  <div id="anexos-pend">{% for t, nome in form.anexos_pend or [] %}<input type="hidden" name="anexo_token" value="{{ t }}" data-nome="{{ nome }}">{% endfor %}</div>
+  <section class="card ler-nf" id="ler-nf">
+    <div class="ler-nf-cab">
+      <div><b>📎 Ler arquivo da nota</b> <span class="muted pequeno">— envie o <b>XML</b> (mais exato) ou o <b>PDF</b> e o sistema preenche os campos. O arquivo fica anexado à nota.</span></div>
+      <label class="btn primario" id="btn-ler-nf">Escolher XML ou PDF<input type="file" id="arq-nf" accept=".xml,.pdf,application/pdf,text/xml,application/xml" hidden></label>
+    </div>
+    <div id="ler-nf-zona" class="ler-nf-zona">ou arraste o arquivo para cá</div>
+    <div id="ler-nf-res" hidden></div>
+  </section>
+
+  <section class="card">
+    <h3>1. Dados da nota</h3>
+    <div class="campos">
+      <label>Data de emissão *<input type="date" name="data_emissao" id="nf-data" value="{{ form.data_emissao or '' }}" required></label>
+      <label>Nº da nota fiscal *<input name="numero" id="nf-numero" value="{{ form.numero or '' }}" required maxlength="40"></label>
+      <label class="col2">Fornecedor *
+        <span class="campo-com-botao">
+          <input name="fornecedor" id="nf-forn" list="lista-forn" value="{{ form.fornecedor or '' }}" required maxlength="150" placeholder="Digite para buscar...">
+          {% if can('cadastros') %}<button type="button" class="btn" id="btn-nova-emp" title="Cadastrar uma empresa que ainda não está no sistema">＋ Nova empresa</button>{% endif %}
+        </span>
+        <small id="forn-dica"></small>
+      </label>
+      <label class="check marca-rateio" title="Marque se esta nota é dividida por um rateio cadastrado da empresa (ex.: Copel)">
+        <input type="checkbox" name="e_rateio" id="e-rateio" value="1" {{ 'checked' if form.e_rateio }}> 🔀 <b>Nota de rateio</b>
+        <small>busca o rateio cadastrado da empresa e gera o rateio para imprimir</small>
+      </label>
+      <label class="check marca-rateio marca-obra" title="Marque se esta nota é de uma obra (reforma, construção)">
+        <input type="checkbox" name="e_obra" id="e-obra" value="1" {{ 'checked' if form.e_obra or form.obra_id }}> 🏗 <b>Nota de obra</b>
+        <small>informe a obra e o recurso (de onde vem o dinheiro)</small>
+      </label>
+      <div class="col3 bloco-obra" id="bloco-obra" hidden>
+        <div class="campos">
+          <label class="col2">Obra *
+            <span class="campo-com-botao"><select name="obra_id" id="obra-id"><option value="">Selecione a obra...</option>
+              {% for o in obras %}<option value="{{ o.id }}" {{ 'selected' if (form.obra_id|string)==(o.id|string) }}>{{ o.nome }}{{ (' — ' ~ o.unidade_nome) if o.unidade_nome }}{{ ' (concluída)' if o.situacao=='concluida' }}</option>{% endfor %}</select>
+            {% if can('cadastros') %}<button type="button" class="btn" data-novo="obra">＋ Nova obra</button>{% endif %}</span></label>
+          <label class="col2">Recurso *
+            <span class="campo-com-botao"><select name="recurso_id" id="recurso-id"><option value="">Selecione o recurso...</option>
+              {% for r in recursos %}<option value="{{ r.id }}" {{ 'selected' if (form.recurso_id|string)==(r.id|string) }}>{{ r.nome }}</option>{% endfor %}</select>
+            {% if can('cadastros') %}<button type="button" class="btn" data-novo="recurso">＋ Novo</button>{% endif %}</span></label>
+        </div>
+        <small class="muted">Nota de obra pode ficar sem centro de custo (não fica “pendente”). O gasto aparece em <a href="{{ url_for('obras') }}" target="_blank">Obras</a>.</small>
+      </div>
+      <div class="col3 aviso-dup" id="aviso-dup" {% if not dups %}hidden{% endif %}>
+        <div class="alerta aviso">⚠ Já existe nota com este número para este fornecedor:
+          <span id="dup-lista">{% for d in dups %}<a href="{{ url_for('nota_ver', nid=d.id) }}" target="_blank">emitida em {{ d.data_emissao|d }} · {{ d.valor|money }}</a>{{ ', ' if not loop.last }}{% endfor %}</span>
+          {% if dups %}<label class="check"><input type="checkbox" name="confirma_dup" value="1"> É outra nota — salvar mesmo assim</label>{% endif %}
+        </div>
+      </div>
+      <label>Categoria *<select name="categoria_id" required><option value="">Selecione...</option>
+        {% for c in categorias %}<option value="{{ c.id }}" {{ 'selected' if (form.categoria_id|string)==(c.id|string) }}>{{ c.nome }}</option>{% endfor %}</select></label>
+      <label>Valor (R$) *<input name="valor" id="nf-valor" class="r" inputmode="decimal" value="{{ form.valor or '' }}" required placeholder="0,00"></label>
+      <label>Data de vencimento<input type="date" name="vencimento" id="nf-venc" value="{{ form.vencimento or '' }}"></label>
+      <label>Data do protocolo <small>(entrega da nota)</small><input type="date" name="data_protocolo" value="{{ form.data_protocolo or '' }}"></label>
+      <label class="col2">Descrição<input name="descricao" id="nf-desc" value="{{ form.descricao or '' }}" maxlength="300"></label>
+      <div class="col2 tipo-doc">
+        <span class="rotulo">Contrato / O.C</span>
+        <div class="inline">
+          <label class="check"><input type="radio" name="tipo_doc" value="contrato" {{ 'checked' if form.tipo_doc != 'oc' }}> Contrato</label>
+          <label class="check"><input type="radio" name="tipo_doc" value="oc" {{ 'checked' if form.tipo_doc == 'oc' }}> O.C</label>
+          <input name="oc_numero" id="oc-numero" placeholder="Nº da O.C" value="{{ form.oc_numero or '' }}" maxlength="40">
+        </div>
+      </div>
+      <label class="col3">Observação<input name="obs" value="{{ form.obs or '' }}" maxlength="300"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h3 id="tit-2">2. Centro(s) de custo</h3><div class="total-nota">Valor da nota: <b id="total-nota">R$ 0,00</b></div></div>
+
+    <div id="bloco-rat" hidden>
+      <label class="campo-origem">Buscar rateio cadastrado (empresa ou serviço)
+        <input id="rat-busca" list="lista-rat" placeholder="Digite a empresa ou o serviço — ex.: Copel" value="{{ form.empresa_busca or '' }}">
+      </label>
+      <datalist id="lista-rat">{% for s in servicos %}<option value="{{ s.rotulo }}">{{ s.metodo_nome }}</option>{% endfor %}</datalist>
+      <div class="tabela-wrap"><table class="tabela compacta">
+        <thead><tr><th>Rateio cadastrado</th><th>Método</th><th class="r col-rv" style="width:160px">Valor deste serviço (R$)</th><th style="width:36px"></th></tr></thead>
+        <tbody id="rat-linhas"></tbody>
+      </table></div>
+      <p class="muted pequeno" id="rat-dica">Se a nota tiver mais de um serviço da mesma empresa, busque e adicione o outro — aí informe o valor de cada um.</p>
+      <div class="campos">
+        <label>Competência <small>(mês de referência do rateio)</small><input type="month" name="competencia" id="rat-comp" value="{{ form.competencia or '' }}"></label>
+      </div>
+      <div id="msg-rat" class="pequeno"></div>
+      <div id="prev-rat"></div>
+      {% if not servicos %}<p class="alerta aviso">Nenhum rateio cadastrado ainda. Cadastre em Cadastros → Rateios por empresa.</p>{% endif %}
+    </div>
+
+    <div class="modo-rateio" id="modos">
+      <span class="muted pequeno">Como dividir quando houver mais de um centro de custo:</span>
+      {% for k, v in MODOS.items() %}<label class="check"><input type="radio" name="modo_rateio" value="{{ k }}" {{ 'checked' if (form.modo_rateio or 'igual')==k }}> {{ v }}</label>{% endfor %}
+    </div>
+
+    <div id="bloco-linhas">
+      <div class="barra-ferramentas" id="bar-tp" style="background:#f6f8fb;border-radius:8px;padding:8px 10px">
+        <b class="pequeno">📐 Preencher pela tabela padrão:</b>
+        {% if tabela_padrao %}
+        <select id="tp-tipo"><option value="">Tipo...</option>{% for t in tabela_padrao %}<option value="{{ loop.index0 }}">{{ t.nome }} ({{ t.unidade }})</option>{% endfor %}</select>
+        <select id="tp-un"><option value="">Todas as unidades</option>{% for u in unidades_tp %}<option value="{{ u.id }}">{{ u.nome }}</option>{% endfor %}</select>
+        <button type="button" class="btn mini" id="tp-ok">Preencher</button>
+        <span class="muted pequeno" id="tp-msg"></span>
+        {% else %}<span class="muted pequeno">nenhum tipo com valores ainda — cadastre em <a href="{{ url_for('orc_tabela') }}">Centros de custo e % padrão</a>.</span>{% endif %}
+      </div>
+      <div class="tabela-wrap"><table class="tabela compacta linhas-cc">
+        <thead><tr><th>Centro de custo (código - nome)</th><th class="r col-val" style="width:150px"><span id="rot-val">%</span></th><th class="r" style="width:110px">% da nota</th><th class="r" style="width:130px">Valor (R$)</th><th style="width:36px"></th></tr></thead>
+        <tbody id="linhas">
+          {% for cc, val in linhas %}<tr><td><input name="cc" list="lista-cc" value="{{ cc }}" placeholder="Digite código ou nome..."></td><td class="col-val"><input name="cc_val" class="r" inputmode="decimal" value="{{ val }}"></td><td class="r mono p-pct">—</td><td class="r mono p-val">—</td><td><button type="button" class="x" title="Remover">✕</button></td></tr>{% endfor %}
+        </tbody>
+        <tfoot><tr><td><button type="button" class="btn mini" id="add-cc">＋ Adicionar centro de custo</button></td><td class="r mono col-val" id="soma-val"></td><td class="r mono" id="soma-pct"></td><td class="r mono" id="soma-r"></td><td></td></tr></tfoot>
+      </table></div>
+      <div id="msg-rateio" class="pequeno"></div>
+    </div>
+    <datalist id="lista-cc">{% for x in ccs %}<option value="{{ x.codigo }} - {{ x.nome }}">{{ x.sigla or '' }}</option>{% endfor %}</datalist>
+    <datalist id="lista-forn">{% for f in fornecedores %}<option value="{{ f }}">{% endfor %}</datalist>
+    <div class="rodape-form">
+      <span class="muted pequeno">Os centavos que sobram na divisão vão para os centros com maior fração — o total sempre fecha com o valor da nota. Sem centro de custo, a nota fica como “pendente de revisão”.</span>
+      <div class="inline">
+        {% if not n %}<button class="btn" name="continuar" value="1">Salvar e lançar outra</button>{% endif %}
+        <button class="btn primario grande">Salvar nota</button>
+      </div>
+    </div>
+  </section>
+</form>
+{% if can('cadastros') %}
+<dialog id="dlg-obra" class="dialogo">
+  <form id="form-obra-rap" autocomplete="off">
+    <input type="hidden" name="tipo" id="obra-tipo" value="obra">
+    <div class="dlg-h"><h3 id="obra-tit">Cadastrar obra</h3><button type="button" class="x" data-fechar title="Fechar">✕</button></div>
+    <div class="campos dlg-campos">
+      <label class="col2"><span id="obra-rot">Nome da obra</span> *<input name="nome" id="obra-nome" required maxlength="150"></label>
+      <label class="so-obra">Unidade<select name="unidade_id"><option value="">—</option>{% for u in unidades_obra %}<option value="{{ u.id }}">{{ u.nome }}</option>{% endfor %}</select></label>
+      <label>Valor previsto (R$)<input name="valor_previsto" inputmode="decimal" placeholder="opcional"></label>
+      <label class="col2">Descrição<input name="descricao" maxlength="500"></label>
+    </div>
+    <div class="alerta erro" id="obra-erro" hidden></div>
+    <div class="dlg-rodape"><button type="button" class="btn" data-fechar>Cancelar</button><button class="btn primario" id="obra-salvar">Salvar</button></div>
+  </form>
+</dialog>
+<dialog id="dlg-emp" class="dialogo">
+  <form id="form-emp" autocomplete="off">
+    <div class="dlg-h"><h3>Cadastrar empresa</h3><button type="button" class="x" data-fechar title="Fechar">✕</button></div>
+    <div class="campos dlg-campos">
+      <label class="col2">Nome (como aparece no sistema) *<input name="nome" id="emp-nome" required maxlength="150"></label>
+      <label class="col2">Razão social<input name="razao_social" maxlength="200"></label>
+      <label>CNPJ<input name="cnpj" id="emp-cnpj" maxlength="18" placeholder="00.000.000/0000-00" inputmode="numeric"><small id="emp-cnpj-msg"></small></label>
+      <label>Telefone<input name="telefone" maxlength="40"></label>
+      <label>Contato<input name="contato" maxlength="100"></label>
+      <label>E-mail<input name="email" type="email" maxlength="120"></label>
+      <div class="col2 tipo-doc"><span class="rotulo">A empresa tem contrato?</span><div class="inline">
+        <label class="check"><input type="radio" name="contrato" value="1" checked> Sim, tem contrato</label>
+        <label class="check"><input type="radio" name="contrato" value="0"> Não (compra por O.C)</label></div></div>
+    </div>
+    <div class="alerta erro" id="emp-erro" hidden></div>
+    <p class="muted pequeno">Depois você pode completar o cadastro (dia de emissão, serviços etc.) em Cadastros → Empresas.</p>
+    <div class="dlg-rodape"><button type="button" class="btn" data-fechar>Cancelar</button><button class="btn primario" id="emp-salvar">Salvar empresa</button></div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const form = document.getElementById('form-nf'), corpo = document.getElementById('linhas'),
+        valorEl = document.getElementById('nf-valor'), totalEl = document.getElementById('total-nota'),
+        msg = document.getElementById('msg-rateio'), eRat = document.getElementById('e-rateio');
+  const SERVS = {{ servicos|map(attribute='id')|list|tojson }}.map((id, i) => ({id: String(id),
+        rotulo: {{ servicos|map(attribute='rotulo')|list|tojson }}[i], emp: {{ servicos|map(attribute='empresa_id')|list|tojson }}[i],
+        empresa: {{ servicos|map(attribute='empresa')|list|tojson }}[i], metodo: {{ servicos|map(attribute='metodo_nome')|list|tojson }}[i]}));
+  const RAT_INI = {{ (form.rat or [])|tojson }}, EMP_CONTRATO = {{ emp_contrato|tojson }};
+  const modo = () => form.querySelector('input[name=modo_rateio]:checked').value;
+  const centavos = v => Math.round(v * 100);
+
+  function linha(cc = '', val = ''){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><input name="cc" list="lista-cc" placeholder="Digite código ou nome..."></td><td class="col-val"><input name="cc_val" class="r" inputmode="decimal"></td><td class="r mono p-pct">—</td><td class="r mono p-val">—</td><td><button type="button" class="x" title="Remover">✕</button></td>`;
+    tr.querySelector('[name=cc]').value = cc; tr.querySelector('[name=cc_val]').value = val;
+    corpo.appendChild(tr); return tr;
+  }
+  if (!corpo.children.length) linha();
+  document.getElementById('add-cc').onclick = () => { linha().querySelector('input').focus(); calc(); };
+  corpo.addEventListener('click', e => { if (e.target.classList.contains('x')) { e.target.closest('tr').remove(); if (!corpo.children.length) linha(); calc(); } });
+  corpo.addEventListener('input', calc);
+
+  // divisão com o mesmo critério do servidor (maior resto)
+  function distribuir(bases, total){
+    const soma = bases.reduce((a, b) => a + b, 0), tc = centavos(total);
+    if (!(soma > 0)) return bases.map(() => 0);
+    const brutos = bases.map(b => b / soma * tc), pisos = brutos.map(Math.floor);
+    let resto = tc - pisos.reduce((a, b) => a + b, 0);
+    brutos.map((b, i) => [b - pisos[i], i]).sort((a, b) => b[0] - a[0]).slice(0, resto).forEach(([, i]) => pisos[i]++);
+    return pisos.map(p => p / 100);
+  }
+
+  function calc(){
+    const total = parseNum(valorEl.value) || 0, m = modo();
+    totalEl.textContent = 'R$ ' + fmtNum(total, 2);
+    const r = eRat.checked;
+    document.getElementById('bloco-rat').hidden = !r;
+    document.getElementById('bloco-linhas').hidden = r;
+    document.getElementById('modos').hidden = r;
+    document.getElementById('tit-2').textContent = r ? '2. Rateio da nota' : '2. Centro(s) de custo';
+    if (r) { calcRat(); return; }
+    const trs = Array.from(corpo.children).filter(tr => tr.querySelector('[name=cc]').value.trim());
+    const unico = trs.length <= 1, mostraVal = corpo.children.length > 1 && (m === 'percentual' || m === 'valor');
+    document.querySelectorAll('.col-val').forEach(el => el.style.visibility = mostraVal ? '' : 'hidden');
+    document.getElementById('rot-val').textContent = m === 'valor' ? 'Valor informado (R$)' : '% informado';
+    Array.from(corpo.children).forEach(tr => { tr.querySelector('.p-pct').textContent = '—'; tr.querySelector('.p-val').textContent = '—'; });
+    let bases, ok = true, aviso = '';
+    if (!trs.length) { msg.innerHTML = document.getElementById('e-obra').checked ? '<span class="txt-ok">Nota de obra: o centro de custo é opcional (o gasto fica na obra).</span>' : '<span class="txt-aviso">Nenhum centro de custo: a nota ficará como “pendente de revisão”.</span>'; limpaSoma(); return; }
+    if (unico || m === 'igual') bases = trs.map(() => 1);
+    else bases = trs.map(tr => parseNum(tr.querySelector('[name=cc_val]').value) || 0);
+    let valores;
+    if (!unico && m === 'valor') {
+      valores = bases.map(b => Math.round(b * 100) / 100);
+      const s = valores.reduce((a, b) => a + b, 0), dif = Math.round((total - s) * 100) / 100;
+      document.getElementById('soma-val').textContent = fmtNum(s, 2);
+      if (dif !== 0) { ok = false; aviso = dif > 0 ? `Faltam R$ ${fmtNum(dif, 2)} para fechar o valor da nota.` : `Passou R$ ${fmtNum(-dif, 2)} do valor da nota.`; }
+    } else {
+      valores = distribuir(bases, total);
+      if (!unico && m === 'percentual') {
+        const s = bases.reduce((a, b) => a + b, 0);
+        document.getElementById('soma-val').textContent = fmtNum(s, 4) + '%';
+        if (Math.abs(s - 100) > 0.0001) { ok = false; aviso = `A soma dos percentuais é ${fmtNum(s, 4)}% — precisa dar 100%.`; }
+      } else document.getElementById('soma-val').textContent = '';
+    }
+    if (!unico && bases.some(b => !(b > 0))) { ok = false; aviso = 'Preencha o ' + (m === 'valor' ? 'valor' : 'percentual') + ' de todos os centros de custo.'; }
+    let sp = 0, sv = 0;
+    trs.forEach((tr, i) => {
+      const pct = total > 0 ? valores[i] / total * 100 : (unico ? 100 : 0);
+      sp += pct; sv += valores[i];
+      tr.querySelector('.p-pct').textContent = fmtNum(pct, 4) + '%';
+      tr.querySelector('.p-val').textContent = fmtNum(valores[i], 2);
+    });
+    document.getElementById('soma-pct').textContent = fmtNum(sp, 4) + '%';
+    document.getElementById('soma-r').textContent = fmtNum(sv, 2);
+    msg.innerHTML = ok ? `<span class="txt-ok">✓ ${trs.length} centro(s) de custo · fecha com o valor da nota.</span>` : `<span class="txt-erro">${esc(aviso)}</span>`;
+  }
+  // tabela padrão → linhas em % (recalculado para fechar 100% sobre os centros escolhidos)
+  const TP = {{ tabela_padrao|tojson }};
+  const tpOk = document.getElementById('tp-ok');
+  if (tpOk) tpOk.onclick = () => {
+    const t = TP[document.getElementById('tp-tipo').value], un = document.getElementById('tp-un').value, m = document.getElementById('tp-msg');
+    if (!t) { m.textContent = 'Escolha o tipo.'; return; }
+    const itens = t.itens.filter(x => !un || String(x.un) === un);
+    if (!itens.length) { m.textContent = 'Esse tipo não tem centros de custo nessa unidade.'; return; }
+    const uns = new Set(itens.map(x => x.un));
+    if (!un && uns.size > 1 && !confirm(`“${t.nome}” tem centros de custo de ${uns.size} unidades. Dividir a nota entre todas? (Cancelar = escolher a unidade antes)`)) return;
+    const temAlgo = Array.from(corpo.querySelectorAll('[name=cc]')).some(i => i.value.trim());
+    if (temAlgo && !confirm('Substituir os centros de custo já informados?')) return;
+    const soma = itens.reduce((a, x) => a + x.v, 0);
+    const pcts = itens.map(x => Math.round(x.v / soma * 1e6) / 1e4);
+    const dif = Math.round((100 - pcts.reduce((a, b) => a + b, 0)) * 1e4) / 1e4;
+    if (dif) { const i = pcts.indexOf(Math.max(...pcts)); pcts[i] = Math.round((pcts[i] + dif) * 1e4) / 1e4; }
+    corpo.innerHTML = '';
+    itens.forEach((x, i) => linha(x.cc, String(pcts[i]).replace('.', ',')));
+    const r = form.querySelector('input[name=modo_rateio][value=percentual]'); if (r) r.checked = true;
+    m.textContent = `${itens.length} centro(s) de custo · ${t.nome}`;
+    calc();
+  };
+  function limpaSoma(){ ['soma-val','soma-pct','soma-r'].forEach(id => document.getElementById(id).textContent = ''); }
+
+  // ---------- aba Rateio: busca o rateio cadastrado da empresa ----------
+  const ratCorpo = document.getElementById('rat-linhas'), busca = document.getElementById('rat-busca'),
+        msgRat = document.getElementById('msg-rat'), prevRat = document.getElementById('prev-rat'),
+        comp = document.getElementById('rat-comp'), cat = form.querySelector('[name=categoria_id]');
+  const servPorId = id => SERVS.find(x => x.id === String(id));
+  function ratLinha(id, val = ''){
+    const s = servPorId(id); if (!s) return;
+    const tr = document.createElement('tr'); tr.dataset.emp = s.emp;
+    tr.innerHTML = `<td><input type="hidden" name="rat_servico"><b></b></td><td class="muted pequeno"></td><td class="col-rv"><input name="rat_valor" class="r" inputmode="decimal" placeholder="0,00"></td><td><button type="button" class="x" title="Remover">✕</button></td>`;
+    tr.querySelector('[name=rat_servico]').value = s.id; tr.querySelector('b').textContent = s.rotulo;
+    tr.children[1].textContent = s.metodo; tr.querySelector('[name=rat_valor]').value = val;
+    ratCorpo.appendChild(tr);
+  }
+  RAT_INI.forEach(([id, v]) => ratLinha(id, v));
+  function escolher(){
+    const s = SERVS.find(x => x.rotulo === busca.value); if (!s) return;
+    const outra = Array.from(ratCorpo.children).find(tr => tr.dataset.emp != s.emp);
+    if (outra && !confirm('Os rateios de uma mesma nota precisam ser da mesma empresa. Trocar pelo rateio de ' + s.empresa + '?')) { busca.value = ''; return; }
+    if (outra) ratCorpo.innerHTML = '';
+    if (!ratCorpo.querySelector(`[name=rat_servico][value="${s.id}"]`)) ratLinha(s.id);
+    busca.value = '';
+    if (forn.value !== s.empresa) { forn.value = s.empresa; dicaForn(); checaDup(); tipoPelaEmpresa(); }
+    if (!cat.value) { const o = Array.from(cat.options).find(o => o.text === 'Contratos'); if (o) cat.value = o.value; }
+    calc();
+  }
+  busca.addEventListener('input', escolher); busca.addEventListener('change', escolher);
+  ratCorpo.addEventListener('click', e => { if (e.target.classList.contains('x')) { e.target.closest('tr').remove(); calc(); } });
+  ratCorpo.addEventListener('input', calc);
+  function compPadrao(){
+    const de = form.querySelector('[name=data_emissao]').value; if (!de || comp.dataset.mexeu) return;
+    let [a, m] = de.slice(0, 7).split('-').map(Number);
+    {% if comp_anterior %}m -= 1; if (m < 1) { m = 12; a -= 1; }{% endif %}
+    comp.value = `${a}-${String(m).padStart(2, '0')}`;
+  }
+  comp.addEventListener('input', () => comp.dataset.mexeu = comp.value ? '1' : '');
+  if (comp.value) comp.dataset.mexeu = '1';
+  form.querySelector('[name=data_emissao]').addEventListener('change', compPadrao);
+
+  let tRat, seqRat = 0;
+  function calcRat(){
+    compPadrao();
+    const trs = Array.from(ratCorpo.children), total = parseNum(valorEl.value) || 0, varios = trs.length > 1;
+    document.querySelectorAll('.col-rv').forEach(el => el.style.visibility = varios ? '' : 'hidden');
+    if (!trs.length) { msgRat.innerHTML = '<span class="txt-aviso">Busque acima o rateio cadastrado da empresa.</span>'; prevRat.innerHTML = ''; return; }
+    const partes = trs.map(tr => ({id: tr.querySelector('[name=rat_servico]').value,
+                                    v: varios ? (parseNum(tr.querySelector('[name=rat_valor]').value) || 0) : total}));
+    if (varios) {
+      const s = partes.reduce((a, p) => a + Math.round(p.v * 100), 0) / 100, dif = Math.round((total - s) * 100) / 100;
+      msgRat.innerHTML = dif === 0 ? '<span class="txt-ok">✓ A soma dos serviços fecha com o valor da nota.</span>'
+        : `<span class="txt-erro">${dif > 0 ? 'Faltam R$ ' + fmtNum(dif, 2) : 'Passou R$ ' + fmtNum(-dif, 2)} para fechar o valor da nota.</span>`;
+    } else msgRat.innerHTML = '';
+    clearTimeout(tRat);
+    tRat = setTimeout(async () => {
+      const meu = ++seqRat, cons = {}, avisos = [];
+      for (const p of partes) {
+        const d = await (await fetch(`{{ url_for('api_simular') }}?contrato_id=${p.id}&valor=${encodeURIComponent(fmtNum(p.v, 2))}`)).json();
+        if (!d.itens.length) avisos.push(`“${servPorId(p.id).rotulo}” não tem centros de custo configurados.`);
+        d.avisos.forEach(a => avisos.push(a));
+        d.itens.forEach(i => { const c = cons[i.cc_codigo] ||= {cod: i.cc_codigo, nome: i.cc_nome, un: i.unidade, v: 0}; c.v += i.valor; });
+      }
+      if (meu !== seqRat) return;
+      const lista = Object.values(cons).sort((a, b) => b.v - a.v); let sv = 0;
+      prevRat.innerHTML = avisos.map(a => `<div class="alerta aviso">${esc(a)}</div>`).join('') + (lista.length ?
+        `<details class="tabela-graf" ${lista.length <= 12 ? 'open' : ''}><summary>Prévia do rateio: ${lista.length} centro(s) de custo · total R$ ${fmtNum(lista.reduce((a, c) => a + c.v, 0), 2)} — clique para ${lista.length <= 12 ? 'recolher' : 'ver a divisão'}</summary><div class="tabela-wrap"><table class="tabela compacta"><thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">%</th><th class="r">Valor (R$)</th></tr></thead><tbody>` +
+        lista.map(c => { sv += c.v; return `<tr><td class="mono">${esc(c.cod)}</td><td>${esc(c.nome)}</td><td class="muted">${esc(c.un || '')}</td><td class="r mono">${fmtNum(total ? c.v / total * 100 : 0, 4)}%</td><td class="r mono">${fmtNum(c.v, 2)}</td></tr>`; }).join('') +
+        `</tbody><tfoot><tr><td></td><td>TOTAL</td><td></td><td class="r mono">${fmtNum(total ? sv / total * 100 : 0, 4)}%</td><td class="r mono">${fmtNum(sv, 2)}</td></tr></tfoot></table></div></details>` : '');
+    }, 300);
+  }
+  eRat.addEventListener('change', () => { calc(); if (eRat.checked && !ratCorpo.children.length) busca.focus(); });
+  form.querySelectorAll('input[name=modo_rateio]').forEach(r => r.addEventListener('change', calc));
+  valorEl.addEventListener('input', calc);
+  valorEl.addEventListener('blur', () => { const v = parseNum(valorEl.value); if (v > 0) valorEl.value = fmtNum(v, 2); calc(); });
+
+  // Contrato / O.C
+  const oc = document.getElementById('oc-numero');
+  function tipo(){ const eOc = form.querySelector('input[name=tipo_doc]:checked').value === 'oc'; oc.hidden = !eOc; oc.required = eOc; }
+  form.querySelectorAll('input[name=tipo_doc]').forEach(r => r.addEventListener('change', () => { tipo(); if (!oc.hidden) oc.focus(); }));
+  tipo();
+
+  // aviso de nota repetida (mesmo nº para o mesmo fornecedor)
+  const num = document.getElementById('nf-numero'), forn = document.getElementById('nf-forn'), boxDup = document.getElementById('aviso-dup');
+  async function checaDup(){
+    if (!num.value.trim() || !forn.value.trim() || boxDup.querySelector('[name=confirma_dup]')) return;
+    const d = await (await fetch(`{{ url_for('api_nf_duplicada') }}?numero=${encodeURIComponent(num.value)}&fornecedor=${encodeURIComponent(forn.value)}&id={{ n.id if n else 0 }}`)).json();
+    boxDup.hidden = !d.dups.length;
+    document.getElementById('dup-lista').innerHTML = d.dups.map(x => `<a href="${x.url}" target="_blank">emitida em ${esc(x.data)} · R$ ${esc(x.valor)}</a>`).join(', ') + ' — ao salvar, o sistema vai pedir confirmação.';
+  }
+  num.addEventListener('blur', checaDup); forn.addEventListener('change', checaDup); forn.addEventListener('blur', checaDup);
+
+  // fornecedor ainda não cadastrado + cadastro rápido de empresa
+  const lista = document.getElementById('lista-forn'), dica = document.getElementById('forn-dica');
+  const existe = v => Array.from(lista.options).some(o => norm(o.value) === norm(v));
+  function dicaForn(){
+    const v = forn.value.trim(), btn = document.getElementById('btn-nova-emp');
+    dica.textContent = v && !existe(v) ? (btn ? 'Fornecedor novo — se quiser, cadastre-o em “＋ Nova empresa”.' : 'Fornecedor novo.') : '';
+  }
+  forn.addEventListener('change', dicaForn); forn.addEventListener('blur', dicaForn);
+  // empresa cadastrada como “sem contrato” → já marca O.C (e vice-versa)
+  function tipoPelaEmpresa(){
+    const t = EMP_CONTRATO[forn.value.trim().toLowerCase()]; if (t === undefined || t === null) return;
+    const r = form.querySelector(`input[name=tipo_doc][value=${t === 0 ? 'oc' : 'contrato'}]`);
+    if (!r.checked) { r.checked = true; tipo(); }
+  }
+  forn.addEventListener('change', tipoPelaEmpresa);
+  const dlg = document.getElementById('dlg-emp');
+  if (dlg) {
+    const fe = document.getElementById('form-emp'), erro = document.getElementById('emp-erro'),
+          cnpj = document.getElementById('emp-cnpj'), cmsg = document.getElementById('emp-cnpj-msg');
+    document.getElementById('btn-nova-emp').onclick = () => {
+      fe.reset(); erro.hidden = true; cmsg.textContent = '';
+      if (forn.value.trim() && !existe(forn.value)) document.getElementById('emp-nome').value = forn.value.trim();
+      dlg.showModal(); document.getElementById('emp-nome').focus();
+    };
+    dlg.querySelectorAll('[data-fechar]').forEach(b => b.onclick = () => dlg.close());
+    function valido(d){ if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+      for (const n of [12, 13]) { let s = 0, p = n - 7; for (let k = 0; k < n; k++) { s += +d[k] * p; p = p === 2 ? 9 : p - 1; }
+        let dv = 11 - s % 11; if (dv >= 10) dv = 0; if (dv !== +d[n]) return false; } return true; }
+    cnpj.addEventListener('input', () => {
+      const d = cnpj.value.replace(/\D/g, '').slice(0, 14);
+      cnpj.value = d.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
+      const ok = valido(d); cmsg.textContent = d.length < 14 ? '' : (ok ? '✔ CNPJ válido' : '✖ CNPJ inválido');
+      cmsg.style.color = ok ? 'var(--ok)' : 'var(--erro)';
+    });
+    fe.addEventListener('submit', async e => {
+      e.preventDefault(); erro.hidden = true;
+      const btn = document.getElementById('emp-salvar'); btn.disabled = true;
+      try {
+        const r = await fetch('{{ url_for('api_empresa_rapida') }}', {method: 'POST', body: new FormData(fe),
+          headers: {'X-CSRF': document.querySelector('meta[name=csrf]').content}});
+        const d = await r.json().catch(() => ({erro: 'Não foi possível salvar. Recarregue a página e tente de novo.'}));
+        if (!r.ok || !d.ok) { erro.textContent = d.erro || 'Erro ao salvar.'; erro.hidden = false; return; }
+        const o = document.createElement('option'); o.value = d.nome; lista.appendChild(o);
+        EMP_CONTRATO[d.nome.toLowerCase()] = d.contrato;
+        forn.value = d.nome; dlg.close(); dicaForn(); checaDup(); tipoPelaEmpresa();
+        dica.innerHTML = '<span class="txt-ok">✓ Empresa cadastrada e selecionada.</span>';
+      } finally { btn.disabled = false; }
+    });
+  }
+
+  // ---------- leitura automática do XML / PDF da nota ----------
+  (function(){
+    const arq = document.getElementById('arq-nf'), zona = document.getElementById('ler-nf-zona'),
+          res = document.getElementById('ler-nf-res'), pend = document.getElementById('anexos-pend');
+    const set = (el, v) => { if (v && el) { el.value = v; el.classList.add('preenchido'); el.dispatchEvent(new Event('input', {bubbles: true})); } };
+    function listaPend(){
+      const ts = Array.from(pend.querySelectorAll('input'));
+      return ts.length ? '<div class="pequeno">📎 Será anexado ao salvar: ' + ts.map(t => `<b>${esc(t.dataset.nome)}</b>`).join(', ') + '</div>' : '';
+    }
+    if (pend.children.length) { res.hidden = false; res.innerHTML = listaPend(); }
+    async function ler(file){
+      if (!file) return;
+      res.hidden = false; res.innerHTML = '<span class="muted">Lendo ' + esc(file.name) + '…</span>';
+      const fd = new FormData(); fd.append('arquivo', file); fd.append('id', '{{ n.id if n else 0 }}');
+      let d;
+      try {
+        const r = await fetch('{{ url_for('api_nf_ler') }}', {method: 'POST', body: fd, headers: {'X-CSRF': document.querySelector('meta[name=csrf]').content}});
+        d = await r.json();
+      } catch (e) { d = {erro: 'Não foi possível enviar o arquivo. Verifique a conexão e tente de novo.'}; }
+      if (!d.ok) { res.innerHTML = `<div class="alerta erro">${esc(d.erro || 'Erro ao ler o arquivo.')}</div>`; return; }
+      const tk = document.createElement('input'); tk.type = 'hidden'; tk.name = 'anexo_token'; tk.value = d.token; tk.dataset.nome = d.arquivo; pend.appendChild(tk);
+      document.querySelectorAll('#form-nf .preenchido').forEach(x => x.classList.remove('preenchido'));
+      set(document.getElementById('nf-data'), d.data_emissao);
+      set(num, d.numero);
+      set(valorEl, d.valor);
+      set(document.getElementById('nf-venc'), d.vencimento);
+      set(document.getElementById('nf-desc'), d.descricao);
+      if (d.chave) document.getElementById('chave-acesso').value = d.chave;
+      if (d.fornecedor) { forn.value = d.fornecedor; forn.classList.add('preenchido'); forn.dispatchEvent(new Event('change')); }
+      if (valorEl.value) valorEl.dispatchEvent(new Event('blur'));
+      let h = `<div class="ler-ok"><b>✔ ${esc(d.tipo || 'Nota')} lida do ${d.origem.toUpperCase()}</b> — ` +
+              `NF <b>${esc(d.numero || '?')}</b>${d.serie ? ' série ' + esc(d.serie) : ''} · ${esc(d.razao_social || d.fornecedor || '')}` +
+              (d.cnpj ? ` · CNPJ ${esc(d.cnpj)}` : '') + (d.valor ? ` · <b>R$ ${esc(d.valor)}</b>` : '') + '</div>';
+      if (d.empresa) h += `<div class="pequeno">🏢 Fornecedor encontrado pelo ${d.empresa.por === 'cnpj' ? 'CNPJ' : 'nome'}: <b>${esc(d.empresa.nome)}</b>` +
+              (d.empresa.servicos.length ? ` — tem rateio cadastrado (${d.empresa.servicos.map(esc).join('; ')}). <button type="button" class="btn-link" id="ler-usa-rat">Marcar como nota de rateio</button>` : '') + '</div>';
+      else if (d.cnpj && document.getElementById('btn-nova-emp'))
+        h += `<div class="pequeno">🏢 Fornecedor não cadastrado. <button type="button" class="btn-link" id="ler-cad-emp">＋ Cadastrar ${esc(d.nome_fantasia || d.razao_social)} com estes dados</button></div>`;
+      if (d.vencimentos.length > 1) h += `<div class="pequeno">📅 Vencimentos (parcelas): ${d.vencimentos.map(esc).join(', ')} — preenchi o primeiro.</div>`;
+      if (d.dups.length) h += `<div class="alerta aviso">⚠ Esta nota parece já estar lançada: ` + d.dups.map(x => `<a href="${x.url}" target="_blank">emitida em ${esc(x.data)} · R$ ${esc(x.valor)}</a>`).join(', ') + '</div>';
+      d.avisos.forEach(a => h += `<div class="pequeno ${a.startsWith('⚠') ? 'txt-erro' : 'txt-aviso'}">${esc(a)}</div>`);
+      h += '<div class="pequeno muted">Campos preenchidos ficam destacados em verde. Confira, complete categoria e centro de custo e salve.</div>';
+      res.innerHTML = h + listaPend();
+      const bR = document.getElementById('ler-usa-rat');
+      if (bR) bR.onclick = () => { if (!eRat.checked) eRat.click(); busca.value = d.empresa.servicos[0]; busca.dispatchEvent(new Event('change')); bR.remove(); };
+      const bE = document.getElementById('ler-cad-emp');
+      if (bE) bE.onclick = () => {
+        document.getElementById('btn-nova-emp').click();
+        document.getElementById('emp-nome').value = d.nome_fantasia || d.razao_social;
+        document.querySelector('#form-emp [name=razao_social]').value = d.razao_social;
+        const c = document.getElementById('emp-cnpj'); c.value = d.cnpj; c.dispatchEvent(new Event('input'));
+      };
+      if (!cat.value && d.tipo === 'NFS-e') { const o = Array.from(cat.options).find(o => o.text === 'Serviço'); if (o) cat.value = o.value; }
+      checaDup(); calc();
+    }
+    arq.addEventListener('change', () => { ler(arq.files[0]); arq.value = ''; });
+    ['dragenter', 'dragover'].forEach(ev => document.getElementById('ler-nf').addEventListener(ev, e => { e.preventDefault(); zona.classList.add('arrastando'); }));
+    ['dragleave', 'drop'].forEach(ev => document.getElementById('ler-nf').addEventListener(ev, e => { e.preventDefault(); zona.classList.remove('arrastando'); }));
+    document.getElementById('ler-nf').addEventListener('drop', e => ler(e.dataTransfer.files[0]));
+  })();
+
+  // ---------- nota de obra ----------
+  const eObra = document.getElementById('e-obra'), blocoObra = document.getElementById('bloco-obra');
+  function obraVis(){
+    blocoObra.hidden = !eObra.checked;
+    document.getElementById('obra-id').required = document.getElementById('recurso-id').required = eObra.checked;
+    if (eObra.checked && !cat.value) { const o = Array.from(cat.options).find(o => o.text === 'Obras'); if (o) cat.value = o.value; }
+  }
+  eObra.addEventListener('change', () => { obraVis(); calc(); if (eObra.checked) document.getElementById('obra-id').focus(); });
+  obraVis();
+  const dlgO = document.getElementById('dlg-obra');
+  if (dlgO) {
+    const fo = document.getElementById('form-obra-rap'), erroO = document.getElementById('obra-erro');
+    document.querySelectorAll('[data-novo]').forEach(b => b.onclick = () => {
+      const t = b.dataset.novo; fo.reset(); erroO.hidden = true;
+      document.getElementById('obra-tipo').value = t;
+      document.getElementById('obra-tit').textContent = t === 'obra' ? 'Cadastrar obra' : 'Cadastrar recurso';
+      document.getElementById('obra-rot').textContent = t === 'obra' ? 'Nome da obra' : 'Nome do recurso (ex.: Recurso próprio, Emenda 2026)';
+      dlgO.querySelectorAll('.so-obra').forEach(x => x.hidden = t !== 'obra');
+      dlgO.showModal(); document.getElementById('obra-nome').focus();
+    });
+    dlgO.querySelectorAll('[data-fechar]').forEach(b => b.onclick = () => dlgO.close());
+    fo.addEventListener('submit', async e => {
+      e.preventDefault(); erroO.hidden = true;
+      const r = await fetch('{{ url_for('api_obra_rapida') }}', {method: 'POST', body: new FormData(fo),
+        headers: {'X-CSRF': document.querySelector('meta[name=csrf]').content}});
+      const d = await r.json().catch(() => ({erro: 'Não foi possível salvar. Recarregue a página.'}));
+      if (!r.ok || !d.ok) { erroO.textContent = d.erro || 'Erro ao salvar.'; erroO.hidden = false; return; }
+      const sel = document.getElementById(document.getElementById('obra-tipo').value === 'obra' ? 'obra-id' : 'recurso-id');
+      const o = new Option(d.nome, d.id, true, true); sel.add(o); dlgO.close();
+    });
+  }
+
+  // Enter num campo não envia o formulário sem querer
+  form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });
+  calc();
+})();
+</script>
+{% endblock %}

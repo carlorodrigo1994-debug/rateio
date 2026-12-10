@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block h1 %}Centros de custo{% endblock %}
+{% block acoes %}<a class="btn" href="{{ url_for('orc_tabela', exportar=1) }}">⬇ Excel</a>{% endblock %}
+{% block content %}
+<style>
+#tab td:nth-child(-n+2),#tab th:nth-child(-n+2){position:sticky;background:#fff;z-index:1}
+#tab td:nth-child(1),#tab th:nth-child(1){left:0;min-width:60px}
+#tab td:nth-child(2),#tab th:nth-child(2){left:60px;min-width:200px;box-shadow:2px 0 0 var(--borda)}
+#tab thead th{position:sticky;top:0;z-index:2;background:#f6f8fb}
+#tab tbody input{min-width:80px}
+</style>
+{% include "orcamento/_abas.html" %}
+<div class="alerta info">
+  Lance aqui quanto cada centro de custo consome de cada tipo — ex.: <b>Centro Cirúrgico: Oxigênio 1,8%, Vácuo 30%, Energia 10 kWh</b>.
+  Ao lançar uma nota fiscal, use <b>“📐 Preencher pela tabela padrão”</b>: o sistema monta o rateio em % proporcional a estes valores
+  (pode filtrar por unidade; ele sempre recalcula para fechar 100%). Deixe em branco o centro que não participa.
+</div>
+
+{% if not tipos %}
+<p class="alerta aviso">Nenhum tipo cadastrado ainda. Crie o primeiro (ex.: Oxigênio, em %) no quadro “Tipos” abaixo.</p>
+{% else %}
+<form method="post" id="form-tab">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<input type="hidden" name="dados" id="dados">
+<section class="card">
+  <div class="barra-ferramentas">
+    <input id="busca" placeholder="Filtrar código ou nome..." size="28">
+    <select id="filtro-un"><option value="">Todas as unidades</option>{% for u in unidades %}<option value="{{ u.id }}">{{ u.nome }}</option>{% endfor %}</select>
+    <label class="check"><input type="checkbox" id="so-pre"> Só com valor</label>
+    <span class="sep"></span>
+    <span class="muted pequeno" id="n-vis"></span>
+  </div>
+  <div class="tabela-wrap"><table class="tabela compacta" id="tab">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Un.</th>
+      {% for t in tipos %}<th class="r" style="min-width:110px" title="{{ t.origem or 'lançado à mão' }}">{{ t.nome }}<br><small class="muted">{{ t.unidade }}</small></th>{% endfor %}</tr></thead>
+    <tbody>{% for r in rows %}{% set v = vals.get(r.id, {}) %}
+      <tr data-busca="{{ r.codigo }} {{ r.nome|lower }}" data-un="{{ r.unidade_id or '' }}" class="{{ 'inativo' if not r.ativo }}">
+        <td class="mono">{{ r.codigo }}</td><td>{{ r.nome }}{% if not r.ativo %} <span class="tag">inativo</span>{% endif %}</td><td class="muted">{{ r.sigla or '' }}</td>
+        {% for t in tipos %}<td><input class="r" style="width:100%" inputmode="decimal" data-t="{{ t.id }}" data-c="{{ r.id }}" value="{{ v.get(t.id)|ed }}" {{ 'readonly' if not can('cadastros') }}></td>{% endfor %}
+      </tr>{% endfor %}</tbody>
+    <tfoot>
+      <tr><th colspan="3" class="r">Total</th>{% for t in tipos %}<th class="r mono" data-tot="{{ t.id }}" data-pct="{{ 1 if t.unidade=='%' else 0 }}"></th>{% endfor %}</tr>
+      <tr id="lin-vis" hidden><th colspan="3" class="r muted">Total dos filtrados</th>{% for t in tipos %}<th class="r mono muted" data-totv="{{ t.id }}"></th>{% endfor %}</tr>
+    </tfoot>
+  </table></div>
+  <p class="muted pequeno">Colunas em % não precisam fechar 100% aqui (ex.: só Erasto + Erastinho): na nota o rateio é sempre recalculado sobre os centros escolhidos.</p>
+</section>
+{% if can('cadastros') %}<div class="rodape-form"><span class="muted pequeno" id="msg-mud">As mudanças ficam registradas na Auditoria.</span><button class="btn primario grande">Salvar tabela padrão</button></div>{% endif %}
+</form>
+{% endif %}
+
+{% if can('cadastros') %}
+<div class="grid-2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-top:18px">
+<section class="card">
+  <h3>Tipos</h3>
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Nome · medida · situação</th></tr></thead>
+    <tbody>{% for t in todos_tipos %}
+      <tr><td colspan="4"><form method="post" action="{{ url_for('orc_tipo') }}" class="barra-ferramentas" style="margin:0">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ t.id }}">
+        <input name="nome" value="{{ t.nome }}" style="width:150px" required>
+        <select name="unidade" style="width:auto">{% for m in MEDIDAS %}<option {{ 'selected' if t.unidade==m }}>{{ m }}</option>{% endfor %}</select>
+        <label class="check"><input type="checkbox" name="ativo" value="1" {{ 'checked' if t.ativo }}> ativo</label>
+        <button class="btn mini">Salvar</button>
+        <button class="btn mini" name="excluir" value="1" onclick="return confirm('Excluir o tipo “{{ t.nome }}” e todos os valores dele?')">Excluir</button>
+        {% if t.origem %}<small class="muted" style="flex-basis:100%">Valores puxados de: {{ t.origem }}</small>{% endif %}
+      </form></td></tr>{% else %}<tr><td colspan="4" class="muted">Nenhum tipo ainda.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <form method="post" action="{{ url_for('orc_tipo') }}" class="barra-ferramentas" style="margin-top:10px">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input name="nome" placeholder="Novo tipo (ex.: Oxigênio)" style="width:220px" required>
+    <select name="unidade" style="width:auto">{% for m in MEDIDAS %}<option>{{ m }}</option>{% endfor %}</select>
+    <button class="btn primario">＋ Criar tipo</button>
+  </form>
+</section>
+<section class="card">
+  <h3>Puxar valores de um cadastro existente</h3>
+  <p class="muted pequeno">Preenche uma coluna inteira com os valores que já existem no sistema (rateios padrão, energia, área...). <b>Substitui</b> o que estiver na coluna.</p>
+  <form method="post" action="{{ url_for('orc_importar') }}" class="form" onsubmit="return confirm('Substituir todos os valores da coluna escolhida?')">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="campos" style="grid-template-columns:1fr">
+      <label>Coluna (tipo)<select name="tipo_id" style="width:100%" required><option value="">Escolha...</option>{% for t in todos_tipos %}<option value="{{ t.id }}">{{ t.nome }} ({{ t.unidade }})</option>{% endfor %}</select></label>
+      <label>Puxar de<select name="fonte" style="width:100%" required><option value="">Escolha...</option>{% for k, v in fontes %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    </div>
+    <label class="check"><input type="checkbox" name="converter" value="1" checked> Converter em % (a coluna soma 100%)</label>
+    <label class="check"><input type="checkbox" name="somar" value="1" onchange="this.form.onsubmit=this.checked?null:()=>confirm('Substituir todos os valores da coluna escolhida?')"> Juntar com o que já está na coluna (ex.: Erasto + depois Hospice) — só troca os centros que vierem da fonte</label>
+    <div class="rodape-form" style="margin-top:8px"><span></span><button class="btn">Puxar valores</button></div>
+  </form>
+</section>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const tab = document.getElementById('tab'); if (!tab) return;
+  const b = document.getElementById('busca'), fu = document.getElementById('filtro-un'), sp = document.getElementById('so-pre');
+  const sem = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const linhas = Array.from(tab.tBodies[0].rows);
+  const iniciais = new Map(Array.from(tab.querySelectorAll('tbody input')).map(i => [i, i.value]));
+  function totais(){
+    const filtrado = b.value.trim() || fu.value || sp.checked;
+    document.getElementById('lin-vis').hidden = !filtrado;
+    tab.querySelectorAll('[data-tot]').forEach(th => {
+      let s = 0, sv = 0;
+      tab.querySelectorAll(`tbody input[data-t="${th.dataset.tot}"]`).forEach(i => { const v = parseNum(i.value) || 0; s += v; if (!i.closest('tr').hidden) sv += v; });
+      const pct = th.dataset.pct === '1';
+      th.textContent = fmtNum(s, pct ? 4 : 2) + (pct ? '%' : '');
+      th.style.color = pct && s && Math.abs(s - 100) > 0.0001 ? 'var(--aviso)' : '';
+      th.title = pct && s && Math.abs(s - 100) > 0.0001 ? 'Não soma 100% — tudo bem se o tipo só vale para parte dos centros; na nota é recalculado.' : '';
+      const tv = tab.querySelector(`[data-totv="${th.dataset.tot}"]`); tv.textContent = fmtNum(sv, pct ? 4 : 2) + (pct ? '%' : '');
+    });
+    const mud = Array.from(iniciais).filter(([i, v]) => i.value !== v).length;
+    const m = document.getElementById('msg-mud'); if (m) m.innerHTML = mud ? `<b class="txt-aviso">${mud} valor(es) alterado(s) — não esqueça de salvar.</b>` : 'As mudanças ficam registradas na Auditoria.';
+  }
+  function filtra(){
+    const t = sem(b.value.trim()); let n = 0;
+    linhas.forEach(tr => {
+      const tem = Array.from(tr.querySelectorAll('input')).some(i => parseNum(i.value) > 0);
+      tr.hidden = (t && !sem(tr.dataset.busca).includes(t)) || (fu.value && tr.dataset.un !== fu.value) || (sp.checked && !tem);
+      if (!tr.hidden) n++;
+    });
+    document.getElementById('n-vis').textContent = `${n} centro(s) de custo`;
+    totais();
+  }
+  [b, fu, sp].forEach(x => x.addEventListener('input', filtra));
+  tab.addEventListener('input', totais);
+  // Enter desce para a linha de baixo (como planilha)
+  tab.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    let tr = e.target.closest('tr').nextElementSibling; while (tr && tr.hidden) tr = tr.nextElementSibling;
+    if (tr) tr.querySelector(`input[data-t="${e.target.dataset.t}"]`).focus();
+  });
+  const f = document.getElementById('form-tab');
+  f.addEventListener('submit', () => {
+    const d = {};
+    iniciais.forEach((v, i) => { if (i.value !== v) (d[i.dataset.t] ||= {})[i.dataset.c] = i.value; });
+    document.getElementById('dados').value = JSON.stringify(d);
+    iniciais.forEach((v, i) => iniciais.set(i, i.value));
+  });
+  window.addEventListener('beforeunload', e => { if (Array.from(iniciais).some(([i, v]) => i.value !== v)) e.preventDefault(); });
+  filtra();
+})();
+</script>
+{% endblock %}

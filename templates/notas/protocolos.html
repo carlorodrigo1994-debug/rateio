@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block h1 %}Protocolos de entrega de notas{% endblock %}
+{% block acoes %}{% if can('gerar') %}<a class="btn primario" href="{{ url_for('protocolo_novo') }}">＋ Gerar protocolo</a>{% endif %}{% endblock %}
+{% block content %}
+{% if sem %}
+<section class="card">
+  <h3>Notas aguardando protocolo</h3>
+  <div class="lista-dias">{% for s in sem %}<a class="dia-pend" href="{{ url_for('protocolo_novo', data=s.d) }}"><b>{{ s.d|d }}</b><span>{{ s.qtd }} nota(s) · {{ s.total|money }}</span></a>{% endfor %}</div>
+</section>
+{% endif %}
+<section class="card">
+  <h3>Histórico</h3>
+  {% if rows %}
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Código</th><th>Data de entrega</th><th class="r">Notas</th><th class="r">Total</th><th>Entregue por</th><th>Recebido por</th><th>Gerado por</th><th></th></tr></thead>
+    <tbody>{% for p in rows %}<tr>
+      <td><a href="{{ url_for('protocolo_ver', pid=p.id) }}"><b>{{ p.codigo }}</b></a></td><td>{{ p.data_entrega|d }}</td>
+      <td class="r">{{ p.qtd }}</td><td class="r mono">{{ p.total|money }}</td>
+      <td>{{ p.entregue_por or '' }}</td><td>{{ p.recebido_por or '' }}</td><td class="muted pequeno">{{ p.criado_por }} · {{ p.criado_em|dt }}</td>
+      <td class="nowrap"><a href="{{ url_for('protocolo_imprimir', pid=p.id) }}" target="_blank" title="Reimprimir">🖨 Reimprimir</a>{% if can('gerar') %} <a class="btn mini" href="{{ url_for('protocolo_editar', pid=p.id) }}" title="Editar protocolo">✎</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vazio">Nenhum protocolo gerado ainda.</p>{% endif %}
+</section>
+{% endblock %}

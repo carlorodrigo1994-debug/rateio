@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block h1 %}{{ 'Editar usuário' if u else 'Novo usuário' }}{% endblock %}
+{% block content %}
+<form method="post" class="form card estreito">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>Nome completo *<input name="nome" value="{{ f.nome or '' }}" required></label>
+  <label>Login *<input name="login" value="{{ f.login or '' }}" required pattern="[a-z0-9._\-]{3,30}" title="3 a 30 letras minúsculas, números, ponto ou hífen" autocomplete="off"></label>
+  <label>E-mail<input type="email" name="email" value="{{ f.email or '' }}"></label>
+  <label>Perfil<select name="perfil">{% for k, v in PERFIS.items() %}<option value="{{ k }}" {{ 'selected' if f.perfil==k }}>{{ v }}</option>{% endfor %}</select></label>
+  <label>{{ 'Nova senha (deixe vazio para manter)' if u else 'Senha inicial *' }}<input type="password" name="senha" autocomplete="new-password" {{ '' if u else 'required' }}><small>O usuário será obrigado a trocar no primeiro acesso.</small></label>
+  <label class="check"><input type="checkbox" name="ativo" value="1" {{ 'checked' if f.ativo }}> Acesso liberado</label>
+  <div class="rodape-form"><a href="{{ url_for('usuarios') }}">Cancelar</a><button class="btn primario">Salvar</button></div>
+</form>
+{% endblock %}

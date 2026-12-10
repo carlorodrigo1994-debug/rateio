@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Manual de critérios de rateio - {{ cfg('instituicao') }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='print.css') }}?v=5">
+<style>
+.manual .indice{columns:2;font-size:10.5px;margin:8px 0 14px}.manual .indice div{break-inside:avoid;padding:1px 0}
+.manual .serv{break-inside:avoid-page;margin-top:14px}.manual .regra{font-size:10.5px;margin:4px 0 4px;color:#333}
+.manual .aviso{font-size:10px;color:#a16207}.manual h2{font-size:13px;color:#1f3a5f;border-bottom:2px solid #1f3a5f;padding-bottom:3px;margin:22px 0 6px}
+.manual .intro{font-size:10.5px;color:#333;line-height:1.5}
+</style></head>
+<body>
+<div class="barra-tela"><button onclick="window.print()">🖨 Imprimir / Salvar PDF</button><button onclick="window.close()">Fechar</button></div>
+<div class="folha manual">
+  <header>
+    <div><div class="inst">{{ cfg('instituicao') }}</div><div class="setor">{{ cfg('setor') }}</div></div>
+    <div class="num"><span>Versão</span>{{ hoje.strftime('%d/%m/%Y') }}</div>
+  </header>
+  <h1>Manual de Critérios de Rateio</h1>
+  <p class="intro">Este documento registra a regra vigente de rateio de cada serviço/contrato: a base de distribuição
+  (percentual fixo, área em m², consumo de energia, nº de aparelhos etc.), os centros de custo envolvidos e o percentual de cada um.
+  Os valores de cada nota são distribuídos proporcionalmente a esses percentuais, com arredondamento ao centavo de forma que a soma
+  feche exatamente no valor da nota. Serviços ativos: <b>{{ servs|length }}</b>.</p>
+  <div class="indice">{% for s in servs %}<div><b>{{ s.c.criterio or '—' }}</b> {{ s.c.empresa_nome }} · {{ s.c.servico }}</div>{% endfor %}</div>
+  {% for e_nome, grupo in servs|groupby('c.empresa_nome') %}
+  <h2>{{ e_nome or 'Sem empresa' }}</h2>
+  {% for s in grupo %}{% set c = s.c %}
+  <div class="serv">
+    <div class="servico-h"><div><b>{{ (c.criterio ~ ' · ') if c.criterio }}{{ c.servico }}</b>
+      <div class="sub">Conta contábil: {{ c.conta_contabil or '—' }} · Valor mensal ref.: {{ c.valor_mensal|money if c.valor_mensal else '—' }}{% if c.vigencia_fim %} · Vigência até {{ c.vigencia_fim|d }}{% endif %} · Regra atualizada em {{ (c.atualizado_em or c.criado_em)|dt }}</div></div></div>
+    <p class="regra"><b>Base:</b> {{ METODOS.get(s.metodo) }} · <b>Abrangência:</b> {{ ESCOPOS.get(s.escopo) }}
+      {% if s.origem %} · <b>Usa a mesma regra de:</b> {{ s.origem.empresa_nome }} · {{ (s.origem.criterio ~ ' ') if s.origem.criterio }}{{ s.origem.servico }}{% endif %}</p>
+    {% if c.pendencia %}<p class="aviso">⚠ Pendência: {{ c.pendencia }}</p>{% endif %}
+    {% for a in s.avisos %}<p class="aviso">⚠ {{ a }}</p>{% endfor %}
+    {% if s.itens %}
+    <table class="itens">
+      <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">{{ BASE_LABEL.get(s.metodo) }}</th><th class="r">% do rateio</th></tr></thead>
+      <tbody>{% for i in s.itens %}<tr><td>{{ i.cc_codigo }}</td><td>{{ i.cc_nome }}</td><td>{{ i.unidade }}</td><td class="r">{{ i.base|num(4 if s.metodo=='percentual' else 2) }}</td><td class="r">{{ i.percentual|pct }}</td></tr>{% endfor %}</tbody>
+      <tfoot><tr><td></td><td>{{ s.itens|length }} centro(s) de custo</td><td></td><td></td><td class="r">{{ s.itens|sum(attribute='percentual')|pct }}</td></tr></tfoot>
+    </table>
+    {% endif %}
+  </div>
+  {% endfor %}{% endfor %}
+  <div class="assinaturas">
+    <div><div class="linha"></div>Elaborado por<br><small>Data: ____/____/______</small></div>
+    <div><div class="linha"></div>Aprovado por<br><small>Data: ____/____/______</small></div>
+  </div>
+  <footer>{{ cfg('rodape_impresso') }} · Manual de critérios gerado em {{ hoje.strftime('%d/%m/%Y') }}</footer>
+</div>
+</body></html>

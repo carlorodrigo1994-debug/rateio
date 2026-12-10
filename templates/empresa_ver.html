@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block h1 %}{{ e.nome }}{% if not e.ativo %} <span class="tag">inativa</span>{% endif %}{% endblock %}
+{% block acoes %}
+{% if can('gerar') and e.ativo %}<a class="btn primario" href="{{ url_for('nota_form', empresa=e.id) }}">＋ Lançar nota fiscal</a>{% endif %}
+{% if can('cadastros') %}<a class="btn" href="{{ url_for('empresa_form', eid=e.id) }}">✎ Editar empresa</a>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="resumo-rateio card">
+  <div><span>Razão social</span><b>{{ e.razao_social or '—' }}</b></div>
+  <div><span>CNPJ</span><b>{{ e.cnpj or '—' }}</b></div>
+  <div><span>Contrato</span><b>{{ 'Sem contrato (O.C)' if e.contrato == 0 else 'Tem contrato' }}</b></div>
+  <div><span>Contato</span><b>{{ e.contato or '—' }}</b></div>
+  <div><span>Telefone</span><b>{{ e.telefone or '—' }}</b></div>
+  <div><span>E-mail</span><b>{{ e.email or '—' }}</b></div>
+</div>
+{% if e.obs %}<div class="alerta info">{{ e.obs }}</div>{% endif %}
+<section class="card">
+  <div class="card-h"><h3>Serviços / contratos desta empresa</h3>
+    {% if can('cadastros') %}<a class="btn mini" href="{{ url_for('contrato_form', empresa=e.id) }}">＋ Novo serviço para {{ e.nome }}</a>{% endif %}</div>
+  <p class="muted pequeno">Cada serviço tem a sua própria regra de rateio. Ao lançar uma nota, você escolhe quais serviços ela cobre.</p>
+  {% if servs %}
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Crit.</th><th>Serviço</th><th>Conta contábil</th><th class="r">Valor mensal</th><th>Regra de rateio</th><th></th></tr></thead>
+    <tbody>{% for c in servs %}<tr class="{{ 'inativo' if not c.ativo }}">
+      <td><b>{{ c.criterio or '—' }}</b></td>
+      <td><a href="{{ url_for('contrato_ver', cid=c.id) }}">{{ c.servico }}</a>{% if c.pendencia %} <span class="tag amarelo" title="{{ c.pendencia }}">pendência</span>{% endif %}{% if not c.ativo %} <span class="tag">inativo</span>{% endif %}</td>
+      <td>{{ c.conta_contabil or '' }}</td><td class="r mono">{{ c.valor_mensal|money }}</td>
+      <td class="pequeno">{{ METODOS.get(c.metodo) }}{% if c.escopo=='lista' %} · {{ c.n_cc }} CC{% elif c.escopo=='todos' %} · todos os CCs{% else %} · por unidade{% endif %}</td>
+      <td class="nowrap">{% if can('gerar') and c.ativo %}<a class="btn mini" href="{{ url_for('nota_form', empresa=e.id, servico=c.id) }}">Lançar nota</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vazio">Nenhum serviço cadastrado ainda.</p>{% endif %}
+</section>
+<section class="card">
+  <h3>Notas / rateios desta empresa</h3>
+  {% if hist %}<div class="tabela-wrap"><table class="tabela"><thead><tr><th>Nº</th><th>Emitido</th><th>NF</th><th>Competência</th><th>Serviços</th><th class="r">Valor</th></tr></thead><tbody>
+  {% for r in hist %}<tr class="{{ 'cancelado' if r.status=='cancelado' }}"><td><a href="{{ url_for('rateio_ver', rid=r.id) }}">{{ r.numero }}</a></td><td>{{ r.criado_em|dt }}</td><td>{{ r.nf_numero or '' }}</td><td>{{ r.competencia|comp }}</td><td class="pequeno">{{ r.servicos or '' }}</td><td class="r mono">{{ r.valor_total|money }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="vazio">Nenhuma nota lançada ainda.</p>{% endif %}
+</section>
+{% endblock %}

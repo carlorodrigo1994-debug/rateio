@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block h1 %}Minha conta{% endblock %}
+{% block content %}
+<div class="card estreito">
+  <h3>{{ user.nome }} <span class="tag">{{ PERFIS[user.perfil] }}</span></h3>
+  <p class="muted">Login: <b>{{ user.login }}</b></p>
+  {% if user.trocar_senha %}<div class="alerta aviso">Por segurança, defina uma senha pessoal antes de continuar.</div>{% endif %}
+  <form method="post" class="form">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Senha atual<input type="password" name="atual" required autocomplete="current-password"></label>
+    <label>Nova senha<input type="password" name="nova" required minlength="8" autocomplete="new-password"><small>Mínimo 8 caracteres, com letras e números.</small></label>
+    <label>Confirme a nova senha<input type="password" name="confirma" required autocomplete="new-password"></label>
+    <button class="btn primario">Salvar nova senha</button>
+  </form>
+</div>
+{% endblock %}

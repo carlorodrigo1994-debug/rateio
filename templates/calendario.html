@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% set NOMES_MES = ['', 'Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'] %}
+{% block h1 %}Calendário de emissão de NF{% endblock %}
+{% block acoes %}{% if can('cadastros') %}<form class="inline" action="{{ url_for('calendario_datas') }}" method="get">
+  <input name="busca" list="lista-emp-busca" placeholder="🔎 Buscar empresa p/ data de emissão" style="min-width:250px" autocomplete="off">
+  <datalist id="lista-emp-busca">{% for e in empresas_cal %}<option value="{{ e }}">{% endfor %}</datalist>
+  <button class="btn">Ir</button></form>
+<a class="btn primario" href="{{ url_for('calendario_datas') }}">📅 Definir datas de emissão</a>{% endif %}{% endblock %}
+{% block content %}
+<div class="filtros card navmes">
+  <a class="btn" href="?mes={{ anterior }}">‹ {{ anterior|comp }}</a>
+  <h2 class="mes-titulo">{{ NOMES_MES[mes_n] }} {{ ano }}</h2>
+  <a class="btn" href="?mes={{ proximo }}">{{ proximo|comp }} ›</a>
+  {% if mes != hoje.strftime('%Y-%m') %}<a href="{{ url_for('calendario') }}">hoje</a>{% endif %}
+  <span class="muted pequeno">Notas emitidas neste mês = competência <b>{{ comp|comp }}</b></span>
+</div>
+<div class="kpis">
+  <div class="kpi {{ 'kpi-vermelho' if cont.atrasada }}"><span>Atrasadas</span><strong>{{ cont.atrasada }}</strong><small>passou o dia e não foi lançada</small></div>
+  <div class="kpi {{ 'alerta-kpi' if cont.proxima }}"><span>Vencem em até {{ aviso }} dias</span><strong>{{ cont.proxima }}</strong><small>atenção</small></div>
+  <div class="kpi"><span>Previstas</span><strong>{{ cont.prevista }}</strong><small>ainda no prazo</small></div>
+  <div class="kpi kpi-verde"><span>Lançadas</span><strong>{{ cont.lancada }} / {{ itens|length }}</strong><small>rateio emitido</small></div>
+</div>
+{% if sem_dia %}<div class="alerta info">{{ sem_dia }} serviço(s) ativo(s) ainda sem dia de emissão definido. {% if can('cadastros') %}<a href="{{ url_for('calendario_datas') }}">Definir agora</a>{% endif %}</div>{% endif %}
+<section class="card calendario">
+  <div class="cal-grid cal-cab">{% for d in ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'] %}<div>{{ d }}</div>{% endfor %}</div>
+  {% for sem in semanas %}
+  <div class="cal-grid">
+    {% for d in sem %}
+      {% set lst = por_dia.get(d, []) if d else [] %}
+      {% set st = 'atrasada' if lst|selectattr('status','equalto','atrasada')|list else ('proxima' if lst|selectattr('status','equalto','proxima')|list else ('prevista' if lst|selectattr('status','equalto','prevista')|list else ('lancada' if lst else ''))) %}
+      <div class="cal-dia {{ 'vazio' if not d }} {{ 'dia-' ~ st if st }} {{ 'hoje' if d and mes == hoje.strftime('%Y-%m') and d == hoje.day }} {{ 'fds' if loop.index0 in (0, 6) }}">
+        {% if d %}<div class="cal-num">{{ d }}{% if st == 'atrasada' %}<span class="cal-flag">⚠ atrasada</span>{% endif %}</div>
+        {% for x in lst %}
+          <a class="cal-item st-{{ x.status }}" href="{{ url_for('rateio_ver', rid=x.lanc[0].id) if x.lanc else (url_for('nota_form', empresa=x.c.empresa_id, servico=x.c.id) if can('gerar') else url_for('contrato_ver', cid=x.c.id)) }}"
+             title="{{ x.c.empresa_nome }} · {{ x.c.servico }} — {{ STATUS_NF[x.status] }}{% if x.lanc %} ({{ x.lanc[0].numero }}){% endif %}">
+            {{ '✔' if x.status=='lancada' else ('!' if x.status=='atrasada' else '•') }} {{ x.c.empresa_nome }}{% if x.c.criterio %} <small>{{ x.c.criterio }}</small>{% endif %}</a>
+        {% endfor %}
+        {% for e in ev_dia.get(d, []) %}<span class="cal-item ev-{{ e.categoria }}" data-cat="{{ e.categoria }}" title="{{ CAT_EVENTO.get(e.categoria, '') }} — {{ e.titulo }}{{ ' · ' ~ e.descricao if e.descricao }}">{{ '★' if e.categoria=='feriado' else ('⚡' if e.categoria=='ccee_financeiro' else '◷') }} {{ e.titulo }}</span>{% endfor %}{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <div class="cal-legenda" id="filtro-ev"><b class="pequeno">Mostrar eventos:</b>
+    {% for k, v in CAT_EVENTO.items() %}<label class="check pequeno"><input type="checkbox" value="{{ k }}" checked> <span class="ev-{{ k }}" style="padding:1px 6px;border-radius:4px;border-left:3px solid">{{ v }}</span></label>{% endfor %}</div>
+  <div class="cal-legenda"><span class="st-atrasada">atrasada</span><span class="st-proxima">vence em breve</span><span class="st-prevista">prevista</span><span class="st-lancada">lançada</span>
+    <small class="muted">Clique no item para lançar a nota (ou abrir o rateio já lançado).</small></div>
+</section>
+<section class="card">
+  <h3>Lista do mês</h3>
+  {% if itens %}
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Dia</th><th>Empresa</th><th>Crit.</th><th>Serviço</th><th class="r">Valor mensal ref.</th><th>Situação</th><th>Rateio</th><th></th></tr></thead>
+    <tbody>{% for x in itens %}{% set c = x.c %}
+    <tr class="{{ 'linha-atrasada' if x.status=='atrasada' }}">
+      <td class="nowrap"><b>{{ x.data.strftime('%d/%m') }}</b></td><td>{{ c.empresa_nome }}</td><td><b>{{ c.criterio or '' }}</b></td>
+      <td><a href="{{ url_for('contrato_ver', cid=c.id) }}">{{ c.servico }}</a></td>
+      <td class="r mono">{{ c.valor_mensal|money if c.valor_mensal else '—' }}</td>
+      <td class="nowrap"><span class="tag st-{{ x.status }}">{{ STATUS_NF[x.status] }}{% if x.status=='atrasada' %} · {{ x.atraso }} dia(s){% endif %}</span></td>
+      <td class="pequeno">{% for r in x.lanc %}<a href="{{ url_for('rateio_ver', rid=r.id) }}">{{ r.numero }}</a> NF {{ r.nf_numero }}<br>{% endfor %}</td>
+      <td>{% if not x.lanc and can('gerar') %}<a class="btn mini" href="{{ url_for('nota_form', empresa=c.empresa_id, servico=c.id) }}">Lançar</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vazio">Nenhum serviço com dia de emissão definido.</p>{% endif %}
+</section>
+<section class="card">
+  <h3>Eventos do mês <span class="muted pequeno">CCEE, feriados e lembretes</span></h3>
+  {% if eventos %}
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Dia</th><th>Evento</th><th>Tipo</th><th>Detalhe</th><th></th></tr></thead>
+    <tbody>{% for e in eventos %}
+    <tr data-cat="{{ e.categoria }}"><td class="nowrap"><b>{{ e.data[8:10] }}/{{ e.data[5:7] }}</b></td><td>{{ e.titulo }}</td>
+      <td class="nowrap"><span class="tag ev-{{ e.categoria }}">{{ CAT_EVENTO.get(e.categoria, e.categoria) }}</span></td>
+      <td class="pequeno muted">{{ e.descricao or '' }}{% if e.origem and e.origem != 'manual' %} <i>({{ e.origem }})</i>{% endif %}</td>
+      <td>{% if can('cadastros') %}<form method="post" action="{{ url_for('calendario_evento') }}" onsubmit="return confirm('Excluir este evento?')"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="x" name="excluir" value="{{ e.id }}" title="Excluir">✕</button></form>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vazio">Nenhum evento neste mês.</p>{% endif %}
+  {% if can('cadastros') %}
+  <form method="post" action="{{ url_for('calendario_evento') }}" class="barra-ferramentas" style="margin-top:10px">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="mes" value="{{ mes }}">
+    <input type="date" name="data" required value="{{ mes }}-01">
+    <input name="titulo" placeholder="Novo evento (ex.: Vencimento boleto Copel)" style="min-width:280px" required>
+    <select name="categoria">{% for k, v in CAT_EVENTO.items() %}<option value="{{ k }}" {{ 'selected' if k=='lembrete' }}>{{ v }}</option>{% endfor %}</select>
+    <input name="descricao" placeholder="Detalhe (opcional)" style="min-width:200px">
+    <button class="btn">＋ Incluir evento</button>
+  </form>
+  {% endif %}
+</section>
+{% if can('config') %}
+<section class="card">
+  <h3>Configuração do calendário</h3>
+  <form method="post" class="form campos">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="mes" value="{{ mes }}">
+    <label class="col2">A NF emitida num mês se refere a
+      <select name="calendario_competencia">
+        <option value="anterior" {{ 'selected' if modo=='anterior' }}>competência do mês anterior (ex.: NF de 05/12 = serviço de novembro)</option>
+        <option value="mesma" {{ 'selected' if modo=='mesma' }}>competência do mesmo mês</option>
+      </select></label>
+    <label>Avisar com quantos dias de antecedência<input name="calendario_aviso_dias" value="{{ aviso }}" inputmode="numeric" size="3"></label>
+    <div><button class="btn">Salvar</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<style>
+.ev-ccee_financeiro{background:#f3e8ff;color:#6b21a8;border-color:#a855f7!important}
+.ev-ccee_divulgacao{background:#ecfeff;color:#155e75;border-color:#22d3ee!important}
+.ev-feriado{background:#fee2e2;color:#991b1b;border-color:#f87171!important;font-weight:600}
+.ev-lembrete{background:#fef9c3;color:#854d0e;border-color:#facc15!important}
+#filtro-ev{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+</style>
+<script>
+(function(){
+  const K = 'rateio.cal.eventos', box = document.getElementById('filtro-ev');
+  let off = []; try { off = JSON.parse(localStorage.getItem(K) || '[]'); } catch (e) {}
+  const aplica = () => document.querySelectorAll('[data-cat]').forEach(el => el.hidden = off.includes(el.dataset.cat));
+  box.querySelectorAll('input').forEach(i => { i.checked = !off.includes(i.value); i.addEventListener('change', () => {
+    off = Array.from(box.querySelectorAll('input')).filter(x => !x.checked).map(x => x.value); localStorage.setItem(K, JSON.stringify(off)); aplica(); }); });
+  aplica();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block h1 %}{{ 'Editar empresa' if e else 'Nova empresa' }}{% endblock %}
+{% block content %}
+<form method="post" class="form card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="campos">
+    <label class="col2">Nome (como aparece no sistema) *<input name="nome" value="{{ f.nome or '' }}" required maxlength="120" placeholder="Ex.: Air Liquide"></label>
+    <label class="col2">Razão social<input name="razao_social" value="{{ f.razao_social or '' }}" maxlength="200"></label>
+    <label>CNPJ<input name="cnpj" id="cnpj" value="{{ f.cnpj or '' }}" maxlength="18" placeholder="00.000.000/0000-00" inputmode="numeric"><small id="cnpj-msg"></small></label>
+    <label>Contato<input name="contato" value="{{ f.contato or '' }}"></label>
+    <label>Telefone<input name="telefone" value="{{ f.telefone or '' }}"></label>
+    <label>Dia de emissão da NF <small>(todo mês)</small><input name="dia_emissao" value="{{ f.dia_emissao or '' }}" inputmode="numeric" maxlength="2" placeholder="1 a 31"></label>
+    <div class="tipo-doc"><span class="rotulo">A empresa tem contrato? *</span>
+      <div class="inline">
+        <label class="check"><input type="radio" name="contrato" value="1" {{ 'checked' if f.contrato|string != '0' }}> Sim, tem contrato</label>
+        <label class="check"><input type="radio" name="contrato" value="0" {{ 'checked' if f.contrato|string == '0' }}> Não (compra por O.C)</label>
+      </div></div>
+    <label>E-mail<input type="email" name="email" value="{{ f.email or '' }}"></label>
+    <label class="col2">Observação<input name="obs" value="{{ f.obs or '' }}" maxlength="500"></label>
+    <label class="check"><input type="checkbox" name="ativo" value="1" {{ 'checked' if f.ativo }}> Empresa ativa</label>
+  </div>
+  <div class="rodape-form"><a href="{{ url_for('empresa_ver', eid=e.id) if e else url_for('empresas') }}">Cancelar</a><button class="btn primario grande">Salvar empresa</button></div>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+(function(){
+  const i = document.getElementById('cnpj'), m = document.getElementById('cnpj-msg');
+  function valido(d){ if (d.length!==14 || /^(\d)\1+$/.test(d)) return false;
+    for (const n of [12,13]) { let s=0, p=n-7; for (let k=0;k<n;k++){ s+= +d[k]*p; p = p===2 ? 9 : p-1; }
+      let dv = 11 - s%11; if (dv>=10) dv=0; if (dv !== +d[n]) return false; } return true; }
+  function fmt(){ const d=i.value.replace(/\D/g,'').slice(0,14);
+    i.value = d.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1/$2').replace(/(\d{4})(\d)/,'$1-$2');
+    if (!d) { m.textContent=''; i.classList.remove('invalido'); return; }
+    const ok = d.length===14 && valido(d); i.classList.toggle('invalido', d.length===14 && !ok);
+    m.textContent = d.length<14 ? '' : (ok ? '✔ CNPJ válido' : '✖ CNPJ inválido'); m.style.color = ok ? 'var(--ok)' : 'var(--erro)'; }
+  i.addEventListener('input', fmt); fmt();
+})();
+</script>{% endblock %}

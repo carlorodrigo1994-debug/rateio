@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block h1 %}Centros de custo{% endblock %}
+{% block content %}
+{% include "_abas_centros.html" %}
+<div class="alerta info">
+  Classifique cada setor como <b>Assistencial</b> (atende paciente: internação, UTI, centro cirúrgico, ambulatório, exames...), <b>Apoio</b> (farmácia, nutrição, CME, hotelaria, recepção, engenharia...) ou <b>Administrativo</b>.
+  Os rateios padrão marcados como <b>“só assistenciais”</b> usam esta classificação{% if usam %}: {% for p in usam %}<a href="{{ url_for('padrao_ver', pid=p.id) }}"><b>{{ p.nome }}</b></a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}.
+</div>
+<div class="kpis">
+  {% for k, v in TIPOS_SETOR.items() %}<div class="kpi"><span>{{ v }}</span><strong id="k-{{ k }}">{{ cont[k] }}</strong><small>setores</small></div>{% endfor %}
+  <div class="kpi {{ 'alerta-kpi' if cont[None] }}"><span>Sem classificação</span><strong id="k-nada">{{ cont[None] }}</strong><small>não entram em “só assistenciais”</small></div>
+</div>
+<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<section class="card">
+  <div class="barra-ferramentas">
+    <input id="busca-ts" placeholder="Filtrar código ou nome..." size="28">
+    <select id="filtro-un" name="filtro_unidade"><option value="">Todas as unidades</option>{% for u in unidades %}<option {{ 'selected' if request.args.unidade==u.nome }}>{{ u.nome }}</option>{% endfor %}</select>
+    <select id="filtro-ts"><option value="">Todos os tipos</option>{% for k, v in TIPOS_SETOR.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}<option value="-">Sem classificação</option></select>
+  </div>
+  <div class="tabela-wrap"><table class="tabela compacta" id="tab-ts">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th style="width:420px">Tipo do setor</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr data-busca="{{ r.codigo }} {{ r.nome|lower }}" data-un="{{ r.unidade_nome }}">
+        <td class="mono">{{ r.codigo }}</td><td>{{ r.nome }}</td><td class="muted">{{ r.unidade_nome or '' }}</td>
+        <td class="inline">{% for k, v in TIPOS_SETOR.items() %}<label class="check"><input type="radio" name="ts_{{ r.id }}" value="{{ k }}" {{ 'checked' if r.tipo_setor==k }} {{ 'disabled' if not can('cadastros') }}> {{ v }}</label>{% endfor %}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% if can('cadastros') %}<div class="rodape-form"><span class="muted pequeno">As mudanças ficam registradas na Auditoria.</span><button class="btn primario grande">Salvar tipo do setor</button></div>{% endif %}
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const b = document.getElementById('busca-ts'), fu = document.getElementById('filtro-un'), ft = document.getElementById('filtro-ts');
+  const sem = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  function filtra(){
+    const t = sem(b.value.trim());
+    document.querySelectorAll('#tab-ts tbody tr').forEach(tr => {
+      const v = (tr.querySelector('input:checked') || {}).value || '-';
+      tr.hidden = (t && !sem(tr.dataset.busca).includes(t)) || (fu.value && tr.dataset.un !== fu.value) || (ft.value && ft.value !== v);
+    });
+  }
+  function conta(){
+    const c = {assistencial: 0, apoio: 0, administrativo: 0, nada: 0};
+    document.querySelectorAll('#tab-ts tbody tr').forEach(tr => { const v = tr.querySelector('input:checked'); c[v ? v.value : 'nada']++; });
+    Object.entries(c).forEach(([k, n]) => document.getElementById('k-' + k).textContent = n);
+  }
+  [b, fu, ft].forEach(x => x.addEventListener('input', filtra));
+  document.getElementById('tab-ts').addEventListener('change', conta);
+  filtra();
+})();
+</script>
+{% endblock %}

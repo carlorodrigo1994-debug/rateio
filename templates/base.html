@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Gestão de Rateio{% endblock %} · {{ cfg('instituicao') }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=15">
+<meta name="csrf" content="{{ csrf_token() }}">
+</head>
+<body>
+{% if user %}
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="logo">R</div>
+      <div><strong>Gestão de Rateio</strong><small>{{ cfg('instituicao') }}</small></div>
+    </div>
+    {% set ep = request.endpoint or '' %}
+    <nav>
+      <a href="{{ url_for('painel') }}" class="{{ 'ativo' if ep=='painel' }}"><i>◧</i>Painel</a>
+      {% if can('gerar') %}<a href="{{ url_for('nota_form') }}" class="destaque {{ 'ativo' if ep=='nota_form' }}"><i>＋</i>Lançar nota fiscal</a>{% endif %}
+      <a href="{{ url_for('rateios') }}" class="{{ 'ativo' if ep in ('rateios','rateio_ver') }}"><i>☰</i>Rateios emitidos</a>
+      <a href="{{ url_for('calendario') }}" class="{{ 'ativo' if ep.startswith('calendario') }}"><i>▦</i>Calendário de NF{% if notas_atrasadas %}<b class="badge-menu" title="notas atrasadas neste mês">{{ notas_atrasadas }}</b>{% endif %}</a>
+      <a href="{{ url_for('conferencia') }}" class="{{ 'ativo' if ep=='conferencia' }}"><i>✓</i>Conferência mensal</a>
+      <a href="{{ url_for('relatorios') }}" class="{{ 'ativo' if ep=='relatorios' }}"><i>▥</i>Relatórios</a>
+      <div class="sec">Controle orçamentário</div>
+      <a href="{{ url_for('notas') }}" class="{{ 'ativo' if ep in ('notas','nota_ver') }}"><i>🧾</i>Notas fiscais</a>
+      <a href="{{ url_for('protocolos') }}" class="{{ 'ativo' if ep.startswith('protocolo') }}"><i>✉</i>Protocolos de entrega</a>
+      <a href="{{ url_for('orc_centros') }}" class="{{ 'ativo' if ep.startswith('orc_') }}"><i>▦</i>Centros de custo e % padrão</a>
+      <a href="{{ url_for('obras') }}" class="{{ 'ativo' if ep.startswith('obra') }}"><i>🏗</i>Obras</a>
+      <a href="{{ url_for('nf_indicadores') }}" class="{{ 'ativo' if ep=='nf_indicadores' }}"><i>📊</i>Indicadores de custo</a>
+      <a href="{{ url_for('nf_categorias') }}" class="{{ 'ativo' if ep=='nf_categorias' }}"><i>🏷</i>Categorias de NF</a>
+      <div class="sec">Cadastros</div>
+      <a href="{{ url_for('empresas') }}" class="{{ 'ativo' if ep.startswith('empresa') }}"><i>⌂</i>Empresas</a>
+      <a href="{{ url_for('contratos') }}" class="{{ 'ativo' if ep.startswith('contrato') }}"><i>▤</i>Rateios por empresa</a>
+      <a href="{{ url_for('padroes') }}" class="{{ 'ativo' if ep.startswith('padro') }}"><i>📐</i>Rateios padrão</a>
+      <a href="{{ url_for('centros') }}" class="{{ 'ativo' if ep.startswith('centro') }}"><i>▦</i>Centros de custo</a>
+      {% if can('cadastros') %}<a href="{{ url_for('planilhas_enviar') }}" class="{{ 'ativo' if ep.startswith('planilha') }}"><i>⬆</i>Enviar planilhas</a>{% endif %}
+      {% if can('usuarios') %}
+      <div class="sec">Administração</div>
+      <a href="{{ url_for('usuarios') }}" class="{{ 'ativo' if ep.startswith('usuario') }}"><i>☺</i>Usuários</a>
+      <a href="{{ url_for('auditoria') }}" class="{{ 'ativo' if ep=='auditoria' }}"><i>⌚</i>Auditoria</a>
+      <a href="{{ url_for('configuracoes') }}" class="{{ 'ativo' if ep=='configuracoes' }}"><i>⚙</i>Configurações</a>
+      {% endif %}
+    </nav>
+    <div class="me">
+      <div><strong>{{ user.nome }}</strong><small>{{ PERFIS[user.perfil] }}</small></div>
+      <a href="{{ url_for('minha_conta') }}">Minha conta</a> · <a href="{{ url_for('logout') }}">Sair</a>
+    </div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <button class="menu-btn" onclick="document.getElementById('sidebar').classList.toggle('aberto')">☰</button>
+      <h1>{% block h1 %}{% endblock %}</h1>
+      <div class="acoes">{% block acoes %}{% endblock %}</div>
+    </header>
+    <div class="conteudo">
+      {% with msgs = get_flashed_messages(with_categories=true) %}
+        {% for cat, m in msgs %}<div class="alerta {{ cat }}">{{ m }}</div>{% endfor %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</div>
+{% else %}
+{% block publico %}{% endblock %}
+{% endif %}
+<script src="{{ url_for('static', filename='app.js') }}?v=3"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

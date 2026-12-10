@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block h1 %}Datas de emissão das notas{% endblock %}
+
+{% block content %}
+<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<div class="alerta info">Informe o <b>dia do mês</b> em que cada empresa emite a nota (1 a 31). Se um serviço tiver data diferente da empresa, preencha no serviço — senão ele usa o dia da empresa. Em meses mais curtos, dia 31 vira o último dia do mês.</div>
+<section class="card">
+  <div class="busca-emp">
+    <label>🔎 Buscar empresa <input id="busca-emp" list="lista-emp-cal" value="{{ busca }}" placeholder="Digite o nome da empresa (ou do serviço)..." autocomplete="off"></label>
+    <datalist id="lista-emp-cal">{% for e in emps %}<option value="{{ e.nome }}">{% endfor %}</datalist>
+    <span class="muted pequeno" id="busca-info"></span>
+  </div>
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Empresa / serviço</th><th>Crit.</th><th class="r">Valor mensal</th><th style="width:130px">Dia de emissão</th></tr></thead>
+    <tbody>
+    {% for e in emps %}
+      <tr class="linha-empresa" data-emp="{{ e.id }}" data-txt="{{ e.nome|lower }} {% for c in servs if c.empresa_id == e.id %}{{ (c.servico or '')|lower }} {{ (c.criterio or '')|lower }} {% endfor %}"><td colspan="3"><b>{{ e.nome }}</b> <small class="muted">— dia padrão para todos os serviços da empresa</small></td>
+        <td><input name="emp_{{ e.id }}" value="{{ e.dia_emissao or '' }}" inputmode="numeric" maxlength="2" class="dia-input" placeholder="dia"></td></tr>
+      {% for c in servs if c.empresa_id == e.id %}
+      <tr data-emp="{{ e.id }}"><td class="recuo">{{ c.servico }}</td><td>{{ c.criterio or '' }}</td><td class="r mono">{{ c.valor_mensal|money if c.valor_mensal else '—' }}</td>
+        <td><input name="srv_{{ c.id }}" value="{{ c.dia_emissao or '' }}" inputmode="numeric" maxlength="2" class="dia-input" placeholder="{{ e.dia_emissao or 'empresa' }}"></td></tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<div class="acoes-form"><a href="{{ url_for('calendario') }}">Cancelar</a><button class="btn primario grande">Salvar datas</button></div>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+(function(){
+  const b = document.getElementById('busca-emp'), info = document.getElementById('busca-info');
+  const sem = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  function filtrar(){
+    const t = sem(b.value); let n = 0, ultima = null;
+    document.querySelectorAll('tr.linha-empresa').forEach(tr => {
+      const ok = !t || sem(tr.dataset.txt).includes(t); if (ok) { n++; ultima = tr; }
+      document.querySelectorAll(`tr[data-emp="${tr.dataset.emp}"]`).forEach(x => x.hidden = !ok);
+    });
+    info.textContent = t ? (n ? `${n} empresa(s) encontrada(s)` : 'Nenhuma empresa encontrada.') : '';
+    if (t && n === 1) ultima.querySelector('input').focus();
+  }
+  b.addEventListener('input', filtrar);
+  b.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+  filtrar(); if (!b.value) b.focus();
+})();
+</script>{% endblock %}

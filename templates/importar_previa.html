@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block h1 %}Conferir importação{% endblock %}
+{% block content %}
+<form method="post" action="{{ url_for('centros_importar_confirmar', tok=tok) }}" class="form">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<div class="kpis">
+  <div class="kpi"><span>Tipo reconhecido</span><strong class="menor">{{ TIPOS[dados.tipo] }}</strong><small>{{ dados.arquivo }}</small></div>
+  <div class="kpi"><span>Linhas na planilha</span><strong>{{ dados.linhas|length }}</strong></div>
+  <div class="kpi"><span>CCs que vão mudar</span><strong>{{ n_mud }}</strong><small>{{ alteracoes|length - n_mud }} sem alteração</small></div>
+  <div class="kpi {{ 'alerta-kpi' if sem_cc }}"><span>Linhas sem CC</span><strong>{{ sem_cc|length }}</strong><small>escolha abaixo</small></div>
+</div>
+{% for a in dados.avisos %}<div class="alerta aviso">{{ a }}</div>{% endfor %}
+{% if aproximados %}<div class="alerta info">{{ aproximados|length }} linha(s) foram ligadas por nome aproximado (marcadas com ≈). Confira na tabela.</div>{% endif %}
+
+{% if sem_cc %}
+<section class="card">
+  <h3>Linhas que não encontrei no cadastro</h3>
+  <p class="muted pequeno">Escolha o que fazer com cada linha. Se você ligar uma linha a um centro de custo, o sistema guarda o nome da Planisa e da próxima vez liga sozinho.</p>
+  <div class="tabela-wrap"><table class="tabela editavel">
+    <thead><tr><th>Na planilha</th><th>Valores</th><th>O que fazer</th><th>Centro de custo / novo código</th><th>Unidade (se criar)</th></tr></thead>
+    <tbody>{% for i, ln in sem_cc %}
+    <tr>
+      <td><b>{{ ln.nome }}</b>{% if ln.codigo %}<br><small class="muted">código {{ ln.codigo }}</small>{% endif %}</td>
+      <td class="pequeno muted">{% for k, v in ln.valores.items() %}{{ v|num }} {% endfor %}</td>
+      <td><select name="acao_{{ i }}" class="acao" data-i="{{ i }}">
+        <option value="ignorar">Ignorar</option><option value="vincular">Ligar a um CC existente</option><option value="criar">Criar novo CC</option></select></td>
+      <td><input name="vinc_{{ i }}" list="lista-cc" placeholder="código ou nome" class="v-{{ i }}" style="display:none">
+          <input name="cod_{{ i }}" value="{{ ln.codigo or '' }}" placeholder="novo código" class="c-{{ i }}" style="display:none"></td>
+      <td><select name="und_{{ i }}" class="c-{{ i }}" style="display:none"><option value="">—</option>{% for u in unidades %}<option value="{{ u.id }}">{{ u.nome }}</option>{% endfor %}</select></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <datalist id="lista-cc">{% for x in ccs %}<option value="{{ x.codigo }} - {{ x.nome }}">{% endfor %}</datalist>
+</section>
+{% endif %}
+
+<section class="card">
+  <h3>Alterações nos centros de custo</h3>
+  {% if n_mud %}
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Campo</th><th class="r">Hoje</th><th class="r">Novo</th><th class="r">Diferença</th></tr></thead>
+    <tbody>{% for a in alteracoes if a.mudancas %}{% for k, rot, ant, nv in a.mudancas %}
+    <tr>{% if loop.first %}<td class="mono" rowspan="{{ a.mudancas|length }}">{{ a.centro.codigo }}</td>
+      <td rowspan="{{ a.mudancas|length }}">{{ a.centro.nome }}{% if a.origem[0]|lower != a.centro.nome|lower %}<br><small class="muted">{{ '≈ ' if a.origem[0] in aproximados|map(attribute='nome')|list }}planilha: {{ a.origem|join(' + ') }}</small>{% endif %}{% if a.repetido %} <span class="tag amarelo">somado de {{ a.origem|length }} linhas</span>{% endif %}</td>{% endif %}
+      <td>{{ rot }}</td><td class="r mono muted">{{ ant|num }}</td><td class="r mono"><b>{{ nv|num }}</b></td>
+      <td class="r mono {{ 'ok' if nv > ant else 'erro' }}">{{ ('+' if nv > ant else '') ~ (nv - ant)|num }}</td></tr>
+    {% endfor %}{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vazio">Nenhum valor diferente do cadastro atual.</p>{% endif %}
+</section>
+<div class="rodape-form">
+  <span class="muted pequeno">Tudo fica registrado na auditoria. Os rateios já emitidos não mudam.</span>
+  <a href="{{ url_for('centros_importar') }}">Cancelar</a>
+  <button class="btn primario grande">Confirmar importação</button>
+</div>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+document.querySelectorAll('select.acao').forEach(s => s.addEventListener('change', () => {
+  const i = s.dataset.i;
+  document.querySelectorAll('.v-' + i).forEach(e => e.style.display = s.value === 'vincular' ? '' : 'none');
+  document.querySelectorAll('.c-' + i).forEach(e => e.style.display = s.value === 'criar' ? '' : 'none');
+}));
+</script>{% endblock %}

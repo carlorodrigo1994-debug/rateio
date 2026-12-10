@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block h1 %}Centros de custo{% endblock %}
+{% block acoes %}
+<a class="btn" href="?{{ request.query_string.decode() }}&exportar=1">⬇ Excel</a>
+{% if can('cadastros') %}<a class="btn" href="{{ url_for('centros_importar') }}">⬆ Importar Planisa</a>{% endif %}
+{% if can('cadastros') %}<a class="btn primario" href="{{ url_for('centro_form') }}">＋ Novo centro de custo</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% include "_abas_centros.html" %}
+<form class="filtros card">
+  <input name="busca" placeholder="Código ou nome..." value="{{ request.args.busca or '' }}">
+  <select name="unidade"><option value="">Todas as unidades</option>{% for u in unidades %}<option value="{{ u.id }}" {{ 'selected' if request.args.unidade==(u.id|string) }}>{{ u.nome }}</option>{% endfor %}</select>
+  <select name="situacao">{% for k, v in [('ativos','Ativos'),('inativos','Inativos'),('todos','Todos')] %}<option value="{{ k }}" {{ 'selected' if request.args.get('situacao','ativos')==k }}>{{ v }}</option>{% endfor %}</select>
+  <button class="btn">Filtrar</button>
+</form>
+<div class="kpis">
+  <div class="kpi"><span>Centros listados</span><strong>{{ rows|length }}</strong></div>
+  <div class="kpi"><span>Área total (lista)</span><strong>{{ totais.area|num }} m²</strong><small>{{ (totais.area / tot_area * 100 if tot_area else 0)|pct(2) }} da área ativa</small></div>
+  <div class="kpi"><span>Crítica / Semi / Não crítica</span><strong class="menor">{{ totais.crit|num(0) }} / {{ totais.semi|num(0) }} / {{ totais.nao|num(0) }} m²</strong></div>
+  <div class="kpi"><span>Potência · Ar-cond.</span><strong class="menor">{{ totais.kw|num(0) }} kW · {{ totais.ar }} un.</strong></div>
+</div>
+<section class="card">
+  <p class="muted pequeno">O "% área" e o "% energia" mostram quanto cada centro de custo representa no total ativo. São esses percentuais que os contratos rateados por m² ou por energia usam.</p>
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">Área m²</th><th class="r">% área</th><th class="r">Crítica</th><th class="r">Semicrít.</th><th class="r">Não crít.</th><th class="r">kW</th><th class="r">h/d × d/m</th><th class="r">% energia</th><th class="r">Ar</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}{% set en = (r.potencia_kw or 0)*(r.horas_dia or 0)*(r.dias_mes or 0) %}
+    <tr class="{{ 'inativo' if not r.ativo }}">
+      <td class="mono">{{ r.codigo }}</td><td>{{ r.nome }}{% if r.nome_planisa and r.nome_planisa|lower != r.nome|lower %}<small class="muted" title="Nome na Planisa"> · {{ r.nome_planisa }}</small>{% endif %}{% if not r.ativo %} <span class="tag">inativo</span>{% endif %}</td>
+      <td class="muted">{{ r.sigla }}</td>
+      <td class="r mono">{{ r.area_m2|num if r.area_m2 else '' }}</td><td class="r mono">{{ ((r.area_m2 or 0)/tot_area*100)|pct(3) if r.area_m2 and r.ativo and tot_area else '' }}</td>
+      <td class="r mono muted">{{ r.area_critica|num if r.area_critica else '' }}</td><td class="r mono muted">{{ r.area_semicritica|num if r.area_semicritica else '' }}</td><td class="r mono muted">{{ r.area_nao_critica|num if r.area_nao_critica else '' }}</td>
+      <td class="r mono">{{ r.potencia_kw|num(0) if r.potencia_kw else '' }}</td><td class="r mono muted">{{ (r.horas_dia|num(0) ~ '×' ~ r.dias_mes|num(0)) if r.potencia_kw else '' }}</td>
+      <td class="r mono">{{ (en/tot_energia*100)|pct(3) if en and r.ativo and tot_energia else '' }}</td>
+      <td class="r mono">{{ r.qtd_ar or '' }}</td>
+      <td>{% if can('cadastros') %}<a href="{{ url_for('centro_form', ccid=r.id) }}" title="Editar">✎</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

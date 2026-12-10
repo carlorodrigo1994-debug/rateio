@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block h1 %}Centros de custo{% endblock %}
+{% block acoes %}
+<a class="btn" href="?{{ request.query_string.decode() }}&exportar=1">⬇ Excel</a>
+{% if can('cadastros') %}<a class="btn primario" href="{{ url_for('centro_form', volta='orc') }}">＋ Novo centro de custo</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% include "orcamento/_abas.html" %}
+<p class="muted pequeno">É a mesma relação de centros de custo usada nos rateios, nas notas fiscais e nos relatórios — o que você criar ou editar aqui vale para o sistema todo.</p>
+<div class="kpis">
+  <div class="kpi"><span>Centros ativos</span><strong>{{ cont.ativos }}</strong><small>de {{ cont.total }} cadastrados</small></div>
+  <div class="kpi"><span>Com parâmetros na tabela padrão</span><strong>{{ cont.com_param or 0 }}</strong><small><a href="{{ url_for('orc_tabela') }}">abrir tabela padrão</a></small></div>
+  <div class="kpi"><span>Tipos na tabela padrão</span><strong>{{ tipos|length }}</strong><small>{{ tipos|map(attribute='nome')|join(', ') or 'nenhum ainda' }}</small></div>
+</div>
+<form class="filtros card">
+  <input name="busca" placeholder="Código ou nome..." value="{{ request.args.busca or '' }}" autofocus>
+  <select name="unidade"><option value="">Todas as unidades</option>{% for u in unidades %}<option value="{{ u.id }}" {{ 'selected' if request.args.unidade==(u.id|string) }}>{{ u.nome }}</option>{% endfor %}</select>
+  <select name="situacao">{% for k, v in [('ativos','Ativos'),('inativos','Inativos'),('todos','Todos')] %}<option value="{{ k }}" {{ 'selected' if request.args.get('situacao','ativos')==k }}>{{ v }}</option>{% endfor %}</select>
+  <button class="btn">Filtrar</button>
+</form>
+<section class="card">
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th>Tipo do setor</th><th>Tabela padrão</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}{% set v = vals.get(r.id, {}) %}
+    <tr class="{{ 'inativo' if not r.ativo }}">
+      <td class="mono">{{ r.codigo }}</td>
+      <td>{{ r.nome }}{% if r.nome_planisa and r.nome_planisa|lower != r.nome|lower %}<small class="muted" title="Nome na Planisa"> · {{ r.nome_planisa }}</small>{% endif %}{% if not r.ativo %} <span class="tag">inativo</span>{% endif %}</td>
+      <td class="muted">{{ r.sigla or '' }}</td>
+      <td class="muted">{{ TIPOS_SETOR.get(r.tipo_setor, '') if r.tipo_setor else '' }}</td>
+      <td class="pequeno">{% for t in tipos if v.get(t.id) %}<span class="tag azul" title="{{ t.nome }}">{{ t.nome }}: {{ v[t.id]|ed }}{{ '%' if t.unidade=='%' else ' ' ~ t.unidade }}</span> {% else %}<span class="muted">—</span>{% endfor %}</td>
+      <td class="r" style="white-space:nowrap">{% if can('cadastros') %}<a href="{{ url_for('centro_form', ccid=r.id, volta='orc') }}" title="Editar">✎ editar</a>{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="6" class="muted">Nenhum centro de custo encontrado.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

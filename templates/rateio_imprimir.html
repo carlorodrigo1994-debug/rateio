@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Rateio {{ r.numero }} - {{ r.empresa }} - NF {{ r.nf_numero }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='print.css') }}?v=4"></head>
+<body>
+<div class="barra-tela"><button onclick="window.print()">🖨 Imprimir / Salvar PDF</button><button onclick="window.close()">Fechar</button></div>
+<div class="folha">
+  {% if r.status=='cancelado' %}<div class="marca-cancelado">CANCELADO</div>{% endif %}
+  <header>
+    <div><div class="inst">{{ cfg('instituicao') }}</div><div class="setor">{{ cfg('setor') }}</div></div>
+    <div class="num"><span>Nº</span>{{ r.numero }}</div>
+  </header>
+  <h1>{{ cfg('titulo_impresso') }}</h1>
+  <table class="info">
+    <tr><th>Empresa</th><td>{{ r.empresa or r.fornecedor }}</td><th>CNPJ</th><td>{{ r.cnpj or '—' }}</td></tr>
+    <tr><th>Nota fiscal nº</th><td>{{ r.nf_numero or '—' }}</td><th>Data da NF</th><td>{{ r.nf_data|d or '—' }}</td></tr>
+    <tr><th>Competência</th><td>{{ r.competencia|comp }}</td><th>Valor total da NF</th><td class="destaque">{{ r.valor_total|money }}</td></tr>
+  </table>
+  {% for sv in servs %}{% set s = sv.s %}
+  <div class="servico-h">
+    <div>{% if servs|length > 1 %}<span class="idx">{{ loop.index }}</span>{% endif %}<b>{{ (s.criterio ~ ' · ') if s.criterio }}{{ s.servico }}</b>
+      <div class="sub">Conta contábil: {{ s.conta_contabil or '—' }} · Base: {{ sv.metodo }}</div></div>
+    <div class="val">{{ s.valor|money }}</div>
+  </div>
+  <table class="itens">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">% do rateio</th><th class="r">Valor (R$)</th></tr></thead>
+    <tbody>{% for i in sv.itens %}<tr><td>{{ i.cc_codigo }}</td><td>{{ i.cc_nome }}</td><td>{{ i.unidade }}</td><td class="r">{{ i.percentual|pct }}</td><td class="r">{{ i.valor|num }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td></td><td>{{ 'SUBTOTAL' if servs|length > 1 else 'TOTAL' }} ({{ sv.itens|length }} centros de custo)</td><td></td><td class="r">{{ sv.itens|sum(attribute='percentual')|pct }}</td><td class="r">{{ sv.itens|sum(attribute='valor')|num }}</td></tr></tfoot>
+  </table>
+  {% endfor %}
+  {% if servs|length > 1 %}
+  <div class="servico-h total"><div><b>Consolidado da nota por centro de custo</b></div><div class="val">{{ r.valor_total|money }}</div></div>
+  <table class="itens">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">% da nota</th><th class="r">Valor (R$)</th></tr></thead>
+    <tbody>{% for i in consolidado %}<tr><td>{{ i.cc_codigo }}</td><td>{{ i.cc_nome }}</td><td>{{ i.unidade }}</td><td class="r">{{ i.percentual|pct }}</td><td class="r">{{ i.valor|num }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td></td><td>TOTAL DA NOTA</td><td></td><td class="r">{{ consolidado|sum(attribute='percentual')|pct }}</td><td class="r">{{ consolidado|sum(attribute='valor')|num }}</td></tr></tfoot>
+  </table>
+  {% endif %}
+  {% if r.observacao %}<p class="obs"><b>Observação:</b> {{ r.observacao }}</p>{% endif %}
+  <div class="assinaturas">
+    <div><div class="linha"></div>Elaborado por: {{ r.criado_por }}<br><small>{{ r.criado_em|dt }}</small></div>
+    <div><div class="linha"></div>Aprovado por<br><small>Data: ____/____/______</small></div>
+  </div>
+  <footer>{{ cfg('rodape_impresso') }} · Rateio {{ r.numero }} · Impresso em {{ hoje.strftime('%d/%m/%Y') }}</footer>
+</div>
+<script>if (location.hash !== '#sem-print') setTimeout(() => window.print(), 400);</script>
+</body></html>

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block h1 %}Centros de custo{% endblock %}
+{% block acoes %}<a class="btn" href="{{ url_for('centros_energia', exportar=1) }}">⬇ Excel</a>{% endblock %}
+{% block content %}
+{% include "_abas_centros.html" %}
+<div class="alerta info">
+  O consumo de cada centro de custo é <b>Potência (kW) × horas por dia × dias por mês</b>. O % de cada CC é o consumo dele sobre o total.
+  Quem fica com consumo zero <b>não entra</b> no rateio de energia.
+  {% if usam %}<br>Serviços que usam esta tabela: {% for c in usam %}<a href="{{ url_for('contrato_ver', cid=c.id) }}"><b>{{ c.criterio }}</b> {{ c.empresa_nome }} · {{ c.servico }}</a>{{ ', ' if not loop.last }}{% endfor %}.
+  {% else %}<br>⚠ Nenhum serviço usa esta tabela ainda. No serviço de energia, escolha a regra "Proporcional ao consumo de energia".{% endif %}
+</div>
+<form method="post" id="form-en">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<div class="kpis">
+  <div class="kpi"><span>Consumo total</span><strong id="k-total">{{ total|num(0) }}</strong><small>kWh/mês (estimado)</small></div>
+  <div class="kpi"><span>Potência instalada</span><strong id="k-kw">0</strong><small>kW</small></div>
+  <div class="kpi"><span>CCs no rateio de energia</span><strong id="k-n">0</strong><small>de {{ rows|length }} ativos</small></div>
+  <div class="kpi"><span>Por unidade</span><div id="k-uni" class="pequeno"></div></div>
+</div>
+<section class="card">
+  <div class="barra-ferramentas">
+    <input id="busca" placeholder="Filtrar código ou nome..." size="28">
+    <select id="filtro-unidade"><option value="">Todas as unidades</option>{% for u in rows|map(attribute='unidade_nome')|unique %}<option>{{ u }}</option>{% endfor %}</select>
+    {% if can('cadastros') %}
+    <span class="sep"></span>
+    <label class="inline-l">Aplicar aos visíveis com kW:
+      <input id="ap-h" placeholder="h/dia" size="5" inputmode="decimal"> h ×
+      <input id="ap-d" placeholder="dias" size="5" inputmode="numeric"> dias</label>
+    <button type="button" class="btn" id="btn-aplicar">Aplicar</button>
+    {% endif %}
+  </div>
+  <div class="tabela-wrap"><table class="tabela compacta" id="tab-en">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th class="r" style="width:120px">Potência (kW)</th><th class="r" style="width:95px">Horas/dia</th><th class="r" style="width:95px">Dias/mês</th><th class="r">Consumo (kWh/mês)</th><th class="r" style="width:105px">% do rateio</th><th style="width:150px"></th></tr></thead>
+    {% for u, grupo in rows|groupby('unidade_nome') %}
+    <tbody class="grupo" data-unidade="{{ u }}">
+      <tr class="linha-empresa"><td colspan="2"><b>{{ u or 'Sem unidade' }}</b></td><td class="r mono sub-kw"></td><td></td><td></td><td class="r mono sub-kwh"></td><td class="r mono sub-pct"></td><td></td></tr>
+      {% for r in grupo %}
+      <tr class="lin" data-busca="{{ r.codigo }} {{ r.nome|lower }}">
+        <td class="mono">{{ r.codigo }}</td><td>{{ r.nome }}</td>
+        {% for k, c in [('potencia_kw', 4), ('horas_dia', 2), ('dias_mes', 0)] %}
+        <td class="r"><input class="inp-en r" data-k="{{ k }}" name="{{ k }}_{{ r.id }}" value="{{ r[k]|ed(c) }}" inputmode="decimal" {{ 'readonly' if not can('cadastros') }}></td>
+        {% endfor %}
+        <td class="r mono kwh"></td><td class="r mono pct"></td><td><span class="barra-pct"></span></td>
+      </tr>{% endfor %}
+    </tbody>
+    {% endfor %}
+    <tfoot><tr><td></td><td>TOTAL</td><td class="r mono" id="f-kw"></td><td></td><td></td><td class="r mono" id="f-total"></td><td class="r mono">100,0000%</td><td></td></tr></tfoot>
+  </table></div>
+</section>
+{% if can('cadastros') %}<div class="acoes-form barra-salvar"><span class="muted pequeno" id="msg-mud"></span><button class="btn primario grande">Salvar rateio de energia</button></div>{% endif %}
+</form>
+{% endblock %}
+{% block scripts %}<script>
+(function(){
+  const inps = [...document.querySelectorAll('.inp-en')], orig = inps.map(i => i.value);
+  const fmt4 = v => v.toLocaleString('pt-BR', {minimumFractionDigits: 4, maximumFractionDigits: 4});
+  const val = (tr, k) => { const v = parseNum(tr.querySelector(`[data-k=${k}]`).value); return v > 0 ? v : 0; };
+  const lim = {horas_dia: 24, dias_mes: 31};
+  function calc(){
+    inps.forEach(i => { const v = parseNum(i.value); i.classList.toggle('invalido', i.value.trim() !== '' && (isNaN(v) || v < 0 || (lim[i.dataset.k] && v > lim[i.dataset.k]))); });
+    const linhas = [...document.querySelectorAll('tr.lin')];
+    const cons = new Map(linhas.map(tr => [tr, val(tr, 'potencia_kw') * val(tr, 'horas_dia') * val(tr, 'dias_mes')]));
+    const tot = [...cons.values()].reduce((a, b) => a + b, 0);
+    let n = 0, kwT = 0, porU = {};
+    document.querySelectorAll('tbody.grupo').forEach(g => {
+      let sub = 0, kw = 0;
+      g.querySelectorAll('tr.lin').forEach(tr => {
+        const c = cons.get(tr), p = tot ? c / tot * 100 : 0; sub += c; kw += val(tr, 'potencia_kw'); if (c > 0) n++;
+        tr.querySelector('.kwh').textContent = c ? fmtNum(c, 0) : '';
+        tr.querySelector('.pct').textContent = p ? fmt4(p) + '%' : '';
+        const b = tr.querySelector('.barra-pct'); b.style.width = Math.min(150, p * 6) + 'px'; b.style.display = p ? 'inline-block' : 'none';
+        tr.classList.toggle('sem-base', !(c > 0));
+      });
+      kwT += kw;
+      g.querySelector('.sub-kw').textContent = kw ? fmtNum(kw, 2) : '';
+      g.querySelector('.sub-kwh').textContent = sub ? fmtNum(sub, 0) : '';
+      g.querySelector('.sub-pct').textContent = tot ? fmt4(sub / tot * 100) + '%' : '';
+      porU[g.dataset.unidade || 'Sem unidade'] = tot ? sub / tot * 100 : 0;
+    });
+    document.getElementById('k-total').textContent = fmtNum(tot, 0);
+    document.getElementById('f-total').textContent = fmtNum(tot, 0);
+    document.getElementById('k-kw').textContent = fmtNum(kwT, 1);
+    document.getElementById('f-kw').textContent = fmtNum(kwT, 2);
+    document.getElementById('k-n').textContent = n;
+    document.getElementById('k-uni').innerHTML = Object.entries(porU).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1])
+      .map(([u, p]) => `${esc(u)}: <b>${p.toLocaleString('pt-BR', {maximumFractionDigits: 2})}%</b>`).join('<br>') || '—';
+    const mud = inps.filter((i, k) => i.value !== orig[k]).length;
+    const m = document.getElementById('msg-mud'); if (m) m.textContent = mud ? `${mud} campo(s) alterado(s) não salvo(s)` : '';
+  }
+  function filtra(){
+    const t = norm(document.getElementById('busca').value), u = document.getElementById('filtro-unidade').value;
+    document.querySelectorAll('tbody.grupo').forEach(g => {
+      let vis = 0; const okU = !u || g.dataset.unidade === u;
+      g.querySelectorAll('tr.lin').forEach(tr => { const ok = okU && (!t || norm(tr.dataset.busca).includes(t)); tr.style.display = ok ? '' : 'none'; if (ok) vis++; });
+      g.style.display = vis ? '' : 'none';
+    });
+  }
+  inps.forEach(i => i.addEventListener('input', calc));
+  document.getElementById('busca').addEventListener('input', filtra);
+  document.getElementById('filtro-unidade').addEventListener('change', filtra);
+  const ap = document.getElementById('btn-aplicar');
+  if (ap) ap.onclick = () => {
+    const h = document.getElementById('ap-h').value.trim(), d = document.getElementById('ap-d').value.trim();
+    if (!h && !d) return alert('Informe horas/dia e/ou dias/mês.');
+    const alvo = [...document.querySelectorAll('tr.lin')].filter(tr => tr.style.display !== 'none' && tr.closest('tbody').style.display !== 'none' && val(tr, 'potencia_kw') > 0);
+    if (!confirm(`Aplicar ${h || '(mantém)'} h/dia × ${d || '(mantém)'} dias/mês em ${alvo.length} CC(s) visíveis com potência?`)) return;
+    alvo.forEach(tr => { if (h) tr.querySelector('[data-k=horas_dia]').value = h; if (d) tr.querySelector('[data-k=dias_mes]').value = d; });
+    calc();
+  };
+  window.addEventListener('beforeunload', e => { if (inps.some((i, k) => i.value !== orig[k]) && !window._salvando) { e.preventDefault(); e.returnValue = ''; } });
+  document.getElementById('form-en').addEventListener('submit', () => window._salvando = true);
+  calc();
+})();
+</script>{% endblock %}

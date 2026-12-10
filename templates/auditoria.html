@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block h1 %}Auditoria{% endblock %}
+{% block content %}
+<form class="filtros card"><input name="busca" placeholder="Usuário, ação, detalhe..." value="{{ request.args.busca or '' }}"><button class="btn">Filtrar</button></form>
+<section class="card"><div class="tabela-wrap"><table class="tabela compacta">
+  <thead><tr><th>Quando</th><th>Usuário</th><th>Ação</th><th>Detalhe</th></tr></thead>
+  <tbody>{% for a in rows %}<tr class="{{ 'erro-linha' if a.acao=='login_falhou' }}"><td class="nowrap">{{ a.quando|dt }}</td><td>{{ a.usuario }}</td><td>{{ a.acao }}</td><td class="pequeno">{{ a.detalhe or '' }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if paginas > 1 %}<div class="paginacao">{% for p in range(1, paginas+1) %}<a class="{{ 'ativo' if p==pag }}" href="?busca={{ request.args.busca or '' }}&pag={{ p }}">{{ p }}</a>{% endfor %}</div>{% endif %}
+</section>
+{% endblock %}

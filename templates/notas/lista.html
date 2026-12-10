@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block h1 %}Notas fiscais{% endblock %}
+{% block acoes %}
+{% set qs = request.query_string.decode() %}
+<details class="menu-exportar"><summary class="btn">⬇ Exportar</summary>
+  <div><a href="?{{ qs }}&exportar=xlsx">Excel (uma linha por nota)</a><a href="?{{ qs }}&exportar=xlsx_cc">Excel (uma linha por centro de custo)</a><a href="?{{ qs }}&exportar=csv">CSV</a></div>
+</details>
+{% if can('gerar') %}<a class="btn primario" href="{{ url_for('nota_form') }}">＋ Lançar nota fiscal</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% if pendentes %}<div class="alerta aviso">⚠ {{ pendentes }} nota(s) <b>pendente(s) de revisão</b> (sem centro de custo). <a href="{{ url_for('notas', situacao='pendente') }}">Ver</a></div>{% endif %}
+<form class="filtros card">
+  <input name="busca" placeholder="Nº da NF, descrição, O.C..." value="{{ request.args.busca or '' }}">
+  <label class="inline-l">Mês de emissão <input type="month" name="mes" value="{{ request.args.mes or '' }}"></label>
+  <input name="fornecedor" list="lista-forn" placeholder="Fornecedor" value="{{ request.args.fornecedor or '' }}">
+  <select name="obra"><option value="">Obra: todas as notas</option><option value="todas" {{ 'selected' if request.args.obra=='todas' }}>🏗 Só notas de obra</option>{% for o in obras %}<option value="{{ o.id }}" {{ 'selected' if request.args.obra==(o.id|string) }}>🏗 {{ o.nome }}</option>{% endfor %}</select>
+  {% if recursos %}<select name="recurso"><option value="">Todos os recursos</option>{% for r in recursos %}<option value="{{ r.id }}" {{ 'selected' if request.args.recurso==(r.id|string) }}>{{ r.nome }}</option>{% endfor %}</select>{% endif %}
+  <select name="categoria"><option value="">Todas as categorias</option>{% for c in categorias %}<option value="{{ c.id }}" {{ 'selected' if request.args.categoria==(c.id|string) }}>{{ c.nome }}{{ ' (inativa)' if not c.ativo }}</option>{% endfor %}</select>
+  <input name="cc" list="lista-cc" placeholder="Centro de custo" value="{{ request.args.cc or '' }}">
+  <label class="inline-l">Protocolo em <input type="date" name="protocolo" value="{{ request.args.protocolo or '' }}"></label>
+  <select name="situacao"><option value="">Todas as situações</option>{% for k, v in [('sem_protocolo','Ainda sem protocolo'),('protocolada','Já protocoladas'),('pendente','Pendentes de revisão')] %}<option value="{{ k }}" {{ 'selected' if request.args.situacao==k }}>{{ v }}</option>{% endfor %}</select>
+  <button class="btn">Filtrar</button>{% if request.args %}<a href="{{ url_for('notas') }}">limpar</a>{% endif %}
+  <datalist id="lista-forn">{% for f in fornecedores %}<option value="{{ f }}">{% endfor %}</datalist>
+  <datalist id="lista-cc">{% for x in ccs %}<option value="{{ x.codigo }} - {{ x.nome }}">{{ x.sigla or '' }}</option>{% endfor %}</datalist>
+</form>
+<section class="card">
+  <p class="muted">{{ total }} nota(s) · valor total no filtro: <b>{{ soma|money }}</b>
+    {% if soma_cc is not none %} · <b>{{ soma_cc|money }}</b> rateado para o centro de custo {{ request.args.cc.split(' - ')[0] }}{% endif %}</p>
+  {% if rows %}
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Emissão</th><th>NF</th><th>Fornecedor</th><th>Categoria</th><th>Descrição</th><th class="r">Valor</th><th>Vencimento</th><th>Contrato/O.C</th><th>Centro(s) de custo</th><th>Protocolo</th><th></th></tr></thead>
+    <tbody>{% for n in rows %}
+    <tr>
+      <td class="nowrap">{{ n.data_emissao|d }}</td>
+      <td class="nowrap"><a href="{{ url_for('nota_ver', nid=n.id) }}"><b>{{ n.numero }}</b></a></td>
+      <td>{{ n.fornecedor }}{% if n.obra_nome %}<br><span class="tag amarelo" title="Recurso: {{ n.recurso_nome or '—' }}">🏗 {{ n.obra_nome }}</span>{% endif %}</td><td>{{ n.categoria or '' }}</td>
+      <td class="pequeno">{{ (n.descricao or '')|truncate(50) }}</td>
+      <td class="r mono">{{ n.valor|money }}</td>
+      <td class="nowrap">{% if n.vencimento %}{% set vd = n.vencimento %}{% if vd < hoje.isoformat() and not n.protocolo_id %}<span class="tag vermelho" title="vencida e ainda sem protocolo">{{ vd|d }}</span>{% else %}{{ vd|d }}{% endif %}{% endif %}</td>
+      <td class="nowrap">{{ doc_txt(n) }}</td>
+      <td class="pequeno">{% if n.situacao=='pendente' %}<span class="tag amarelo">pendente de revisão</span>{% elif n.n_cc > 1 %}<span title="{{ n.ccs }}">Rateio · {{ n.n_cc }} CC</span>{% else %}{{ n.ccs }}{% endif %}</td>
+      <td class="nowrap pequeno">{% if n.protocolo_codigo %}<a href="{{ url_for('protocolo_ver', pid=n.protocolo_id) }}" class="tag verde">{{ n.protocolo_codigo }}</a>{% elif n.data_protocolo %}<span class="muted">{{ n.data_protocolo|d }}</span>{% endif %}</td>
+      <td class="nowrap">{% if can('gerar') %}<a href="{{ url_for('nota_form', nid=n.id) }}" title="Editar">✎</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% if paginas > 1 %}<div class="paginacao">{% for p in range(1, paginas+1) %}<a class="{{ 'ativo' if p==pag }}" href="?{{ request.query_string.decode()|replace('pag='~pag,'') }}&pag={{ p }}">{{ p }}</a>{% endfor %}</div>{% endif %}
+  {% else %}<p class="vazio">Nenhuma nota fiscal encontrada.{% if can('gerar') and not request.args %} <a href="{{ url_for('nota_form') }}">Lançar a primeira</a>.{% endif %}</p>{% endif %}
+</section>
+{% endblock %}

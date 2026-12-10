@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Protocolo {{ p.codigo }} - entrega de notas fiscais</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='print.css') }}?v=5"></head>
+<body class="protocolo">
+<div class="barra-tela">
+  <button onclick="window.print()">🖨 Imprimir</button>
+  <button onclick="gerarPdf()">📄 Gerar PDF</button>
+  <button onclick="window.close()">Fechar</button>
+  <div class="dica" id="dica" hidden>Na janela que abrir, em <b>Destino</b>, escolha <b>“Salvar como PDF”</b>.</div>
+</div>
+<div class="folha">
+  <header>
+    <div><div class="inst">{{ cfg('instituicao') }}</div><div class="setor">{{ cfg('setor') }}</div></div>
+    <div class="num"><span>PROTOCOLO</span>{{ p.codigo }}</div>
+  </header>
+  <h1>Protocolo de entrega de notas fiscais</h1>
+  <table class="info">
+    <tr><th>Data de entrega</th><td>{{ p.data_entrega|d }}</td><th>Quantidade de notas</th><td>{{ p.qtd }}</td></tr>
+    <tr><th>Entregue por</th><td>{{ p.entregue_por or '' }}</td><th>Recebido por</th><td>{{ p.recebido_por or '' }}</td></tr>
+  </table>
+  <table class="itens">
+    <thead><tr>{% for c in cols %}<th class="{{ 'r' if c=='valor' }}">{{ NOMES[c] }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for i in itens %}<tr>{% for c in cols %}<td class="{{ 'r nowrap' if c=='valor' }}{{ ' cc' if c=='cc' }}">{{ i[c]|num if c=='valor' else i[c] }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    <tfoot><tr>{% set idx = cols.index('valor') if 'valor' in cols else -1 %}
+      {% if idx > 0 %}<td colspan="{{ idx }}">TOTAL ({{ itens|length }} nota{{ 's' if itens|length != 1 }})</td><td class="r nowrap">{{ p.total|money }}</td>{% if cols|length - idx - 1 > 0 %}<td colspan="{{ cols|length - idx - 1 }}"></td>{% endif %}
+      {% else %}<td colspan="{{ cols|length }}">TOTAL: {{ itens|length }} nota{{ 's' if itens|length != 1 }} · {{ p.total|money }}</td>{% endif %}
+    </tr></tfoot>
+  </table>
+  <div class="recebimento">
+    <div class="titulo-rec">Recebimento</div>
+    <div class="campos-rec">
+      <div class="ass"><div class="linha"></div>Assinatura de quem recebe</div>
+      <div class="nome"><div class="linha"></div>Nome legível</div>
+      <div class="dh"><div class="linha-dh">____/____/________ &nbsp;&nbsp; ____:____</div>Data e hora</div>
+    </div>
+  </div>
+  <footer>{{ cfg('rodape_impresso') }} · Protocolo {{ p.codigo }} · Gerado por {{ p.criado_por }} em {{ p.criado_em|dt }}</footer>
+</div>
+<script>
+function gerarPdf(){ document.getElementById('dica').hidden = false; setTimeout(() => window.print(), 300); }
+</script>
+</body></html>

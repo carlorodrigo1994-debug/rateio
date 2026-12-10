@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block h1 %}Protocolo {{ p.codigo }}{% endblock %}
+{% block acoes %}
+<a class="btn primario" href="{{ url_for('protocolo_imprimir', pid=p.id) }}" target="_blank">🖨 Imprimir / Gerar PDF</a>
+{% if can('gerar') %}<a class="btn" href="{{ url_for('protocolo_editar', pid=p.id) }}">✎ Editar</a>{% endif %}
+<a class="btn" href="{{ url_for('protocolos') }}">← Protocolos</a>
+{% endblock %}
+{% block content %}
+<div class="resumo-rateio card">
+  <div><span>Código</span><b>{{ p.codigo }}</b></div>
+  <div><span>Data de entrega</span><b>{{ p.data_entrega|d }}</b></div>
+  <div><span>Notas</span><b>{{ p.qtd }}</b></div>
+  <div><span>Total</span><b class="grande">{{ p.total|money }}</b></div>
+  <div><span>Entregue por</span><b>{{ p.entregue_por or '—' }}</b></div>
+  <div><span>Recebido por</span><b>{{ p.recebido_por or '(à mão)' }}</b></div>
+  <div><span>Gerado por</span><b>{{ p.criado_por }} · {{ p.criado_em|dt }}</b></div>
+</div>
+<section class="card">
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr>{% for c in cols %}<th class="{{ 'r' if c=='valor' }}">{{ NOMES[c] }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for i in itens %}<tr>{% for c in cols %}<td class="{{ 'r mono' if c=='valor' }}{{ ' pequeno' if c in ('cc','descricao') }}">{{ i[c]|money if c=='valor' else i[c] }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="muted pequeno">Dados como estavam no momento da geração — a reimpressão sai igual ao original.</p>
+</section>
+{% if can('cancelar') %}
+<section class="card zona-perigo">
+  <h3>Excluir protocolo</h3>
+  <p class="muted pequeno">Use se o protocolo foi gerado errado. As notas voltam a ficar sem protocolo; o código {{ p.codigo }} não será reutilizado.</p>
+  <form method="post" action="{{ url_for('protocolo_excluir', pid=p.id) }}" onsubmit='return confirm({{ ("Excluir o protocolo " ~ p.codigo ~ "?")|tojson }})'>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn perigo">🗑 Excluir protocolo</button></form>
+</section>
+{% endif %}
+{% endblock %}

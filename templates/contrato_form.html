@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block h1 %}{{ 'Editar serviço / contrato' if c else 'Novo serviço / contrato' }}{% endblock %}
+{% block content %}
+<form method="post" class="form" id="form-contrato">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <section class="card">
+    <h3>Dados do serviço / contrato</h3>
+    <div class="campos">
+      <label class="col2">Empresa *
+        <select name="empresa_id" required><option value="">Selecione...</option>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if (f.empresa_id|string)==(e.id|string) }}>{{ e.nome }}</option>{% endfor %}</select>
+        <small>Não está na lista? <a href="{{ url_for('empresa_form') }}" target="_blank">Cadastre a empresa</a> e recarregue esta página.</small></label>
+      <label>Critério (código)<input name="criterio" value="{{ f.criterio or '' }}" placeholder="Ex.: A31" maxlength="10"></label>
+      <label class="col3">Serviço * <small>(o que é cobrado; diferencie unidade quando for o caso)</small><input name="servico" value="{{ f.servico or '' }}" required maxlength="200" placeholder="Ex.: Manutenção de elevadores - Erastinho"></label>
+      <label class="col2">Objeto / nº do contrato<input name="objeto" value="{{ f.objeto or '' }}" maxlength="250"></label>
+      <label>Conta contábil<input name="conta_contabil" value="{{ f.conta_contabil or '' }}" list="contas"></label>
+      <label>Dia de emissão da NF <small>(todo mês; vazio = dia da empresa)</small><input name="dia_emissao" value="{{ f.dia_emissao or '' }}" inputmode="numeric" maxlength="2" placeholder="1 a 31"></label>
+      <label>Valor mensal (R$)<input name="valor_mensal" value="{{ (f.valor_mensal|num) if f.valor_mensal is number else (f.valor_mensal or '') }}" inputmode="decimal"></label>
+      <label>Mês do reajuste<input name="mes_reajuste" value="{{ f.mes_reajuste or '' }}" placeholder="Ex.: SET 26"></label>
+      <label>Índice / % reajuste<input name="indice_reajuste" value="{{ f.indice_reajuste or '' }}" placeholder="IPCA, IGPM, 4,5%..."></label>
+      <label>Início da vigência<input type="date" name="vigencia_inicio" value="{{ f.vigencia_inicio or '' }}"></label>
+      <label>Fim da vigência<input type="date" name="vigencia_fim" value="{{ f.vigencia_fim or '' }}"></label>
+      <label class="col2">Observação<input name="obs" value="{{ f.obs or '' }}" maxlength="500"></label>
+      <label class="col2">Pendência (deixe vazio quando a regra estiver confirmada)<input name="pendencia" value="{{ f.pendencia or '' }}" maxlength="500"></label>
+      <label class="check"><input type="checkbox" name="ativo" value="1" {{ 'checked' if f.ativo }}> Serviço ativo</label>
+    </div>
+    <datalist id="contas"><option>Agua e Esgoto</option><option>Energia Eletrica</option><option>Gás Natural</option><option>Serviços de Manutenção</option><option>Locação</option><option>Consumo Oxigênio Cilindro</option><option>Consumo Oxigênio Liquido</option><option>Serviços Terceiros Pessoa Juridica</option><option>Lavanderia Hospitalar</option><option>Comunicação</option></datalist>
+  </section>
+
+  <section class="card">
+    <h3>Regra de rateio</h3>
+    {% if dependentes %}<div class="alerta info">A regra deste serviço também é usada por:
+      {% for d in dependentes %}<b>{{ d.empresa_nome }} · {{ (d.criterio ~ ' ') if d.criterio }}{{ d.servico }}</b>{{ ', ' if not loop.last }}{% endfor %}.
+      Alterar aqui muda o rateio deles também.</div>{% endif %}
+    <div class="modo-regra">
+      <label class="opcao"><input type="radio" name="modo_regra" value="padrao" {{ 'checked' if f.modo_regra=='padrao' }}>
+        <span><b>Usar um rateio padrão</b> <span class="tag verde">recomendado</span><small>Ex.: Energia elétrica · Erastinho. Mudou o rateio padrão, este serviço acompanha.</small></span></label>
+      <label class="opcao"><input type="radio" name="modo_regra" value="propria" {{ 'checked' if (f.modo_regra or 'propria')=='propria' }}>
+        <span><b>Regra própria</b><small>Defino os centros de custo e % deste serviço.</small></span></label>
+      <label class="opcao"><input type="radio" name="modo_regra" value="copiar" {{ 'checked' if f.modo_regra=='copiar' }}>
+        <span><b>Copiar regra de outro serviço</b><small>Traz os CCs e % de um serviço já cadastrado. Depois posso ajustar; ficam independentes.</small></span></label>
+      <label class="opcao"><input type="radio" name="modo_regra" value="vincular" {{ 'checked' if f.modo_regra=='vincular' }}>
+        <span><b>Usar a mesma regra de outro serviço</b><small>Fica vinculado: se a regra do outro mudar, este acompanha.</small></span></label>
+    </div>
+    <label id="box-padrao" class="campo-origem">Rateio padrão
+      <select name="padrao_id" id="padrao_id"><option value="">Selecione o rateio padrão...</option>
+        {% for t_nome, grupo in padroes_lista|groupby('tipo_nome') %}<optgroup label="{{ t_nome or 'Sem tipo' }}">
+          {% for p_ in grupo %}<option value="{{ p_.id }}" {{ 'selected' if (f.padrao_id|string)==(p_.id|string) }}>{{ p_.nome }} — {{ METODOS.get(p_.metodo) }}{{ ' · só assistenciais' if p_.so_assistencial }}</option>{% endfor %}
+        </optgroup>{% endfor %}
+      </select>
+      <small>Não achou? <a href="{{ url_for('padrao_form') }}" target="_blank">Crie o rateio padrão</a> e recarregue esta página.</small>
+    </label>
+    <label id="box-origem" class="campo-origem">Serviço de referência
+      <select name="regra_origem" id="regra_origem"><option value="">Selecione o serviço...</option>
+        {% for e_nome, grupo in servicos_regra|groupby('empresa_nome') %}<optgroup label="{{ e_nome or 'Sem empresa' }}">
+          {% for s_ in grupo %}<option value="{{ s_.id }}" {{ 'selected' if (f.regra_origem|string)==(s_.id|string) }}>{{ (s_.criterio ~ ' · ') if s_.criterio }}{{ s_.servico }} — {{ METODOS.get(s_.metodo) }}</option>{% endfor %}
+        </optgroup>{% endfor %}
+      </select>
+      <small id="msg-origem"></small>
+    </label>
+    <div id="box-regra-propria">
+    <div class="campos">
+      <label class="col2">Como dividir o valor
+        <select name="metodo" id="metodo">{% for k, v in METODOS.items() %}<option value="{{ k }}" {{ 'selected' if f.metodo==k }}>{{ v }}</option>{% endfor %}</select>
+      </label>
+      <label id="box-escopo">Quais centros de custo
+        <select name="escopo" id="escopo">{% for k, v in ESCOPOS.items() %}<option value="{{ k }}" {{ 'selected' if f.escopo==k }}>{{ v }}</option>{% endfor %}</select>
+      </label>
+      <label id="box-unidade">Unidade
+        <select name="escopo_unidade_id"><option value="">—</option>{% for u in unidades %}<option value="{{ u.id }}" {{ 'selected' if (f.escopo_unidade_id|string)==(u.id|string) }}>{{ u.nome }}</option>{% endfor %}</select>
+      </label>
+    </div>
+    <p class="muted pequeno" id="ajuda-metodo"></p>
+
+    <div id="box-tabela">
+      <div class="tabela-wrap"><table class="tabela editavel" id="tab-cc">
+        <thead><tr><th style="width:45%">Centro de custo</th><th class="r" id="th-peso">% do rateio</th><th>Descrição / local (opcional)</th><th></th></tr></thead>
+        <tbody>
+        {% for cc, peso, desc in linhas_form %}
+          <tr><td><input name="cc" list="lista-cc" value="{{ cc }}"></td><td><input name="peso" class="r peso" value="{{ peso }}" inputmode="decimal"></td><td><input name="desc" value="{{ desc }}"></td><td><button type="button" class="x" title="Remover">✕</button></td></tr>
+        {% endfor %}
+        </tbody>
+        <tfoot><tr><td><button type="button" class="btn mini" id="add-linha">＋ Adicionar centro de custo</button>
+          <button type="button" class="btn mini" id="add-varios">＋ Vários de uma vez</button></td>
+          <td class="r mono" id="soma"></td><td colspan="2" class="muted pequeno" id="soma-msg"></td></tr></tfoot>
+      </table></div>
+    </div>
+    </div>
+    <datalist id="lista-cc">{% for x in ccs %}<option value="{{ x.codigo }} - {{ x.nome }}">{{ x.sigla or '' }}</option>{% endfor %}</datalist>
+  </section>
+
+  <div class="rodape-form">
+    <a href="{{ url_for('contrato_ver', cid=c.id) if c else url_for('contratos') }}">Cancelar</a>
+    <button class="btn primario grande">Salvar serviço</button>
+  </div>
+</form>
+
+<dialog id="dlg-varios">
+  <form method="dialog" class="form">
+    <h3>Adicionar vários centros de custo</h3>
+    <p class="muted pequeno">Cole uma lista (pode copiar do Excel): uma linha por centro de custo, com o <b>código</b> e, opcionalmente, o % ou peso na coluna seguinte.</p>
+    <textarea id="txt-varios" rows="10" placeholder="2425	12,5&#10;2430	7,5&#10;6003	80"></textarea>
+    <div class="rodape-form"><button value="cancel" class="btn">Cancelar</button><button value="ok" class="btn primario" id="ok-varios">Adicionar</button></div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const met = document.getElementById('metodo'), esc_ = document.getElementById('escopo'), tb = document.querySelector('#tab-cc tbody');
+  const ajuda = {
+    percentual: 'Digite o percentual de cada centro de custo. A soma precisa fechar em 100%.',
+    peso: 'Digite um peso ou quantidade por centro de custo (pontos, equipamentos, valores em R$...). O sistema converte em %.',
+    area: 'O % sai da área total (m²) cadastrada em cada centro de custo. Atualize o m² em Centros de custo e o rateio acompanha.',
+    area_critica: 'O % sai da área crítica (m²) de cada centro de custo.', area_semicritica: 'O % sai da área semicrítica (m²).',
+    area_nao_critica: 'O % sai da área não crítica (m²).',
+    energia: 'O % sai do consumo estimado: potência (kW) × horas/dia × dias/mês de cada centro de custo (padrão Planisa).',
+    potencia: 'O % sai da potência instalada (kW).', ar: 'O % sai do número de aparelhos de ar-condicionado.',
+    igual: 'O valor é dividido em partes iguais.'
+  };
+  const codigos = new Set(Array.from(document.querySelectorAll('#lista-cc option')).map(o => o.value.split(' ')[0]));
+  const nomes = Object.fromEntries(Array.from(document.querySelectorAll('#lista-cc option')).map(o => [o.value.split(' ')[0], o.value]));
+  function tabelado(){ return met.value === 'percentual' || met.value === 'peso'; }
+  function atualiza(){
+    const tab = tabelado();
+    document.getElementById('box-escopo').style.display = tab ? 'none' : '';
+    document.getElementById('box-unidade').style.display = (!tab && esc_.value === 'unidade') ? '' : 'none';
+    document.getElementById('box-tabela').style.display = (tab || esc_.value === 'lista') ? '' : 'none';
+    document.getElementById('th-peso').textContent = met.value === 'percentual' ? '% do rateio' : (met.value === 'peso' ? 'Peso / quantidade' : '—');
+    document.querySelectorAll('#tab-cc .peso').forEach(i => { i.readOnly = !tab; i.classList.toggle('apagado', !tab); });
+    document.getElementById('ajuda-metodo').textContent = ajuda[met.value] || '';
+    soma();
+  }
+  function soma(){
+    if (!tabelado()) { document.getElementById('soma').textContent = ''; document.getElementById('soma-msg').textContent = ''; return; }
+    let s = 0; document.querySelectorAll('#tab-cc .peso').forEach(i => s += parseNum(i.value) || 0);
+    const el = document.getElementById('soma'), msg = document.getElementById('soma-msg');
+    if (met.value === 'percentual') {
+      el.textContent = fmtNum(s, 4) + '%';
+      const ok = Math.abs(s - 100) < 0.01; el.className = 'r mono ' + (ok ? 'ok' : 'erro');
+      msg.textContent = ok ? 'Fecha 100% ✔' : `Faltam ${fmtNum(100 - s, 4)}%`;
+    } else { el.textContent = 'Σ ' + fmtNum(s, 2); el.className = 'r mono'; msg.textContent = ''; }
+  }
+  function linha(cc='', peso='', desc=''){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><input name="cc" list="lista-cc"></td><td><input name="peso" class="r peso" inputmode="decimal"></td><td><input name="desc"></td><td><button type="button" class="x" title="Remover">✕</button></td>`;
+    tr.querySelector('[name=cc]').value = cc; tr.querySelector('[name=peso]').value = peso; tr.querySelector('[name=desc]').value = desc;
+    tb.appendChild(tr); atualiza(); return tr;
+  }
+  document.getElementById('add-linha').onclick = () => linha().querySelector('input').focus();
+  tb.addEventListener('click', e => { if (e.target.classList.contains('x')) { e.target.closest('tr').remove(); soma(); } });
+  tb.addEventListener('input', e => { if (e.target.classList.contains('peso')) soma();
+    if (e.target.name === 'cc') e.target.classList.toggle('invalido', !!e.target.value && !codigos.has(e.target.value.split(' ')[0])); });
+  const dlg = document.getElementById('dlg-varios');
+  document.getElementById('add-varios').onclick = () => dlg.showModal();
+  document.getElementById('ok-varios').onclick = () => {
+    const nao = [];
+    document.getElementById('txt-varios').value.split('\n').forEach(l => {
+      const p = l.trim().split(/\t|;|\s{2,}/); if (!p[0]) return;
+      const cod = p[0].trim().split(' ')[0];
+      if (!codigos.has(cod)) { nao.push(cod); return; }
+      linha(nomes[cod], (p[1]||'').trim(), (p[2]||'').trim());
+    });
+    if (nao.length) alert('Códigos não encontrados (cadastre antes em Centros de custo): ' + nao.join(', '));
+    document.getElementById('txt-varios').value = '';
+  };
+  met.onchange = atualiza; esc_.onchange = atualiza;
+  const origemSel = document.getElementById('regra_origem'), msgO = document.getElementById('msg-origem');
+  function modo(){ return document.querySelector('input[name=modo_regra]:checked').value; }
+  function atualizaModo(){
+    const m = modo();
+    document.getElementById('box-origem').style.display = (m === 'propria' || m === 'padrao') ? 'none' : '';
+    document.getElementById('box-regra-propria').style.display = (m === 'vincular' || m === 'padrao') ? 'none' : '';
+    document.getElementById('box-padrao').style.display = m === 'padrao' ? '' : 'none';
+    document.getElementById('padrao_id').required = m === 'padrao';
+    origemSel.required = m === 'vincular' || m === 'copiar';
+    msgO.textContent = m === 'vincular' ? 'Este serviço vai usar exatamente a regra do serviço escolhido.' :
+                       (m === 'copiar' ? 'Ao escolher, a regra é copiada para a tabela abaixo; depois ajuste se precisar.' : '');
+  }
+  async function copiarRegra(){
+    if (modo() !== 'copiar' || !origemSel.value) return;
+    const d = await (await fetch(`{{ url_for('api_regra', cid=0) }}`.replace('/0/', `/${origemSel.value}/`))).json();
+    met.value = d.metodo; esc_.value = d.escopo;
+    const u = document.querySelector('[name=escopo_unidade_id]'); if (u) u.value = d.escopo_unidade_id || '';
+    tb.innerHTML = ''; d.linhas.forEach(l => linha(l[0], l[1], l[2])); if (!d.linhas.length) linha();
+    atualiza(); msgO.textContent = `Regra copiada: ${d.linhas.length} centro(s) de custo. Ajuste se precisar.`;
+  }
+  document.querySelectorAll('input[name=modo_regra]').forEach(r => r.addEventListener('change', () => { atualizaModo(); copiarRegra(); }));
+  origemSel.addEventListener('change', copiarRegra);
+  atualizaModo();
+  if (!tb.children.length) linha();
+  atualiza();
+})();
+</script>
+{% endblock %}

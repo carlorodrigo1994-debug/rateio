@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block h1 %}{{ 'Editar rateio padrão' if p else 'Novo rateio padrão' }}{% endblock %}
+{% block content %}
+<form method="post" class="form" id="form-padrao" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <section class="card">
+    <h3>1. O que é e onde vale</h3>
+    <div class="campos">
+      <label>Tipo de custo *
+        <select name="tipo_custo_id" id="tipo" required><option value="">Selecione...</option>{% for t in tipos %}<option value="{{ t.id }}" {{ 'selected' if (f.tipo_custo_id|string)==(t.id|string) }}>{{ t.nome }}</option>{% endfor %}</select>
+        <small>Falta algum? Adicione em <a href="{{ url_for('padroes') }}#tipos" target="_blank">Rateios padrão → Tipos de custo</a>.</small></label>
+      <div class="col2 tipo-doc"><span class="rotulo">Abrangência (unidades) *</span>
+        <div class="inline" id="unidades">{% for u in unidades %}<label class="check"><input type="checkbox" name="unidade" value="{{ u.id }}" data-nome="{{ {'HEG':'Erasto','ERASTINHO':'Erastinho'}.get(u.sigla, u.nome) }}" {{ 'checked' if u.id in (f.unidades_sel or []) }}> {{ u.nome }}</label>{% endfor %}</div>
+        <div class="inline pequeno"><button type="button" class="btn mini" data-un="1,2">Erasto + Erastinho</button><button type="button" class="btn mini" data-un="todas">Todas</button><button type="button" class="btn mini" data-un="">Limpar</button></div>
+      </div>
+      <label class="col3">Nome do rateio padrão <small>(sugestão automática: tipo · abrangência)</small><input name="nome" id="nome" value="{{ f.nome or '' }}" maxlength="150" placeholder="Ex.: Energia elétrica · Erastinho"></label>
+    </div>
+  </section>
+  <section class="card">
+    <h3>2. Como dividir</h3>
+    <div class="campos">
+      <label class="col2">Critério
+        <select name="metodo" id="metodo">{% for k, v in METODOS.items() %}<option value="{{ k }}" {{ 'selected' if f.metodo==k }}>{{ v }}</option>{% endfor %}</select></label>
+      <div class="col2 tipo-doc" id="box-escopo"><span class="rotulo">Quais centros de custo</span>
+        <div class="inline">
+          <label class="check"><input type="radio" name="escopo" value="abrangencia" {{ 'checked' if f.escopo != 'lista' }}> Todos os ativos da abrangência</label>
+          <label class="check"><input type="radio" name="escopo" value="lista" {{ 'checked' if f.escopo == 'lista' }}> Só os que eu escolher</label>
+        </div>
+        <label class="check" id="box-assist"><input type="checkbox" name="so_assistencial" value="1" {{ 'checked' if f.so_assistencial|string in ('1','True') }}> Somente setores <b>assistenciais</b> <small>(classificação em <a href="{{ url_for('centros_tipo_setor') }}" target="_blank">Centros de custo → Tipo do setor</a>)</small></label>
+      </div>
+    </div>
+    <div id="box-tabela">
+      <div class="tabela-wrap"><table class="tabela editavel" id="tab-cc">
+        <thead><tr><th style="width:45%">Centro de custo</th><th class="r" id="th-peso">% do rateio</th><th>Descrição / local (opcional)</th><th></th></tr></thead>
+        <tbody>{% for cc, peso, desc in linhas_form %}<tr><td><input name="cc" list="lista-cc" value="{{ cc }}"></td><td><input name="peso" class="r peso" value="{{ peso }}" inputmode="decimal"></td><td><input name="desc" value="{{ desc }}"></td><td><button type="button" class="x" title="Remover">✕</button></td></tr>{% endfor %}</tbody>
+        <tfoot><tr><td><button type="button" class="btn mini" id="add-linha">＋ Adicionar centro de custo</button></td><td class="r mono" id="soma"></td><td colspan="2" class="muted pequeno" id="soma-msg"></td></tr></tfoot>
+      </table></div>
+    </div>
+    <datalist id="lista-cc">{% for x in ccs %}<option value="{{ x.codigo }} - {{ x.nome }}" data-un="{{ x.unidade_id }}">{{ x.sigla or '' }}{% if x.tipo_setor %} · {{ TIPOS_SETOR[x.tipo_setor] }}{% endif %}</option>{% endfor %}</datalist>
+    <div class="campos">
+      <label class="col2">Observação<input name="obs" value="{{ f.obs or '' }}" maxlength="500"></label>
+      <label class="col2">Pendência (deixe vazio quando estiver confirmado)<input name="pendencia" value="{{ f.pendencia or '' }}" maxlength="500"></label>
+      <label class="check"><input type="checkbox" name="ativo" value="1" {{ 'checked' if f.ativo|string in ('1','True') }}> Ativo</label>
+    </div>
+  </section>
+  <div class="rodape-form"><a href="{{ url_for('padrao_ver', pid=p.id) if p else url_for('padroes') }}">Cancelar</a><button class="btn primario grande">Salvar rateio padrão</button></div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const met = document.getElementById('metodo'), tb = document.querySelector('#tab-cc tbody'), nome = document.getElementById('nome'),
+        tipo = document.getElementById('tipo'), TAB = ['percentual', 'peso'];
+  const cks = Array.from(document.querySelectorAll('#unidades input'));
+  let ultimoAuto = '';
+  function sugestao(){
+    const sel = cks.filter(c => c.checked), t = tipo.selectedIndex > 0 ? tipo.options[tipo.selectedIndex].text : '';
+    if (!t || !sel.length) return '';
+    const ab = sel.length === cks.length ? 'Todas as unidades' : sel.map(c => c.dataset.nome).join(' + ');
+    return `${t} · ${ab}`;
+  }
+  function nomeAuto(){ const s = sugestao(); if (!nome.value || nome.value === ultimoAuto) { nome.value = s; ultimoAuto = s; } }
+  if (nome.value === sugestao()) ultimoAuto = nome.value;
+  tipo.addEventListener('change', nomeAuto); cks.forEach(c => c.addEventListener('change', nomeAuto));
+  document.querySelectorAll('[data-un]').forEach(b => b.onclick = () => {
+    const v = b.dataset.un; cks.forEach(c => c.checked = v === 'todas' || v.split(',').includes(c.value)); nomeAuto(); });
+  function escopo(){ return document.querySelector('input[name=escopo]:checked').value; }
+  function atualiza(){
+    const tab = TAB.includes(met.value);
+    if (tab) document.querySelector('input[name=escopo][value=lista]').checked = true;
+    document.querySelectorAll('input[name=escopo]').forEach(r => r.disabled = tab && r.value !== 'lista');
+    const lista = escopo() === 'lista';
+    document.getElementById('box-tabela').hidden = !lista;
+    document.getElementById('box-assist').hidden = lista;
+    document.getElementById('th-peso').textContent = met.value === 'percentual' ? '% do rateio' : (met.value === 'peso' ? 'Peso / quantidade' : '—');
+    document.querySelectorAll('#tab-cc .peso').forEach(i => i.closest('td').style.visibility = tab ? '' : 'hidden');
+    soma();
+  }
+  function soma(){
+    const el = document.getElementById('soma'), msg = document.getElementById('soma-msg');
+    if (!TAB.includes(met.value)) { el.textContent = ''; msg.textContent = ''; return; }
+    let s = 0; document.querySelectorAll('#tab-cc .peso').forEach(i => s += parseNum(i.value) || 0);
+    if (met.value === 'percentual') { const ok = Math.abs(s - 100) < 0.01; el.textContent = fmtNum(s, 4) + '%'; el.className = 'r mono ' + (ok ? 'ok' : 'erro'); msg.textContent = ok ? 'Fecha 100% ✔' : `Faltam ${fmtNum(100 - s, 4)}%`; }
+    else { el.textContent = 'Σ ' + fmtNum(s, 2); el.className = 'r mono'; msg.textContent = ''; }
+  }
+  function linha(cc = '', peso = '', desc = ''){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><input name="cc" list="lista-cc"></td><td><input name="peso" class="r peso" inputmode="decimal"></td><td><input name="desc"></td><td><button type="button" class="x" title="Remover">✕</button></td>`;
+    tr.querySelector('[name=cc]').value = cc; tr.querySelector('[name=peso]').value = peso; tr.querySelector('[name=desc]').value = desc;
+    tb.appendChild(tr); atualiza(); return tr;
+  }
+  document.getElementById('add-linha').onclick = () => linha().querySelector('input').focus();
+  tb.addEventListener('click', e => { if (e.target.classList.contains('x')) { e.target.closest('tr').remove(); soma(); } });
+  tb.addEventListener('input', soma);
+  met.onchange = atualiza; document.querySelectorAll('input[name=escopo]').forEach(r => r.onchange = atualiza);
+  document.getElementById('form-padrao').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });
+  if (!tb.children.length) linha();
+  atualiza();
+})();
+</script>
+{% endblock %}

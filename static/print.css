@@ -1,0 +1,40 @@
+@page{size:A4;margin:14mm 12mm}
+*{box-sizing:border-box}
+body{font-family:"Segoe UI",Arial,sans-serif;color:#111;margin:0;background:#e5e7eb;font-size:11.5px}
+.barra-tela{position:sticky;top:0;background:#1f3a5f;padding:10px;text-align:center;z-index:3}
+.barra-tela button{font:inherit;font-size:14px;padding:8px 18px;margin:0 4px;border-radius:6px;border:0;cursor:pointer}
+.folha{background:#fff;width:210mm;min-height:297mm;margin:16px auto;padding:14mm 12mm;position:relative;box-shadow:0 2px 12px rgba(0,0,0,.15)}
+header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1f3a5f;padding-bottom:8px}
+.inst{font-size:17px;font-weight:700;color:#1f3a5f}.setor{font-size:11.5px;color:#444}
+.num{border:2px solid #1f3a5f;border-radius:6px;padding:4px 12px;font-size:16px;font-weight:700;color:#1f3a5f;text-align:center}
+.num span{display:block;font-size:9px;font-weight:600;color:#666;letter-spacing:.1em}
+h1{font-size:15px;text-align:center;text-transform:uppercase;letter-spacing:.06em;margin:12px 0}
+table{width:100%;border-collapse:collapse}
+.info th,.info td{border:1px solid #9aa3b2;padding:5px 8px;text-align:left}
+.info th{background:#eef2f7;width:18%;font-size:10.5px;text-transform:uppercase}
+.info td.destaque{font-size:14px;font-weight:700}
+.itens{margin-top:12px}
+.itens th{background:#1f3a5f;color:#fff;padding:6px 7px;font-size:10.5px;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.itens td{padding:4px 7px;border-bottom:1px solid #d6dbe3}
+.itens tbody tr:nth-child(even) td{background:#f6f8fb;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.itens tfoot td{font-weight:700;border-top:2px solid #1f3a5f;padding:6px 7px}
+.itens thead{display:table-header-group}.itens tr{page-break-inside:avoid}
+.r{text-align:right!important;font-variant-numeric:tabular-nums}
+.obs{margin-top:10px;padding:6px 8px;border-left:3px solid #1f3a5f;background:#f6f8fb}
+.assinaturas{display:flex;gap:40px;margin-top:42px;page-break-inside:avoid}
+.assinaturas>div{flex:1;text-align:center;font-size:11px}.linha{border-top:1px solid #333;margin-bottom:4px}
+footer{margin-top:22px;font-size:9.5px;color:#666;text-align:center;border-top:1px solid #ddd;padding-top:6px}
+.marca-cancelado{position:absolute;top:40%;left:0;right:0;text-align:center;font-size:90px;font-weight:800;color:rgba(185,28,28,.18);transform:rotate(-28deg);pointer-events:none}
+@media print{body{background:#fff}.barra-tela{display:none}.folha{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}}
+.servico-h{display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px;padding:6px 8px;background:#eef2f7;border-left:4px solid #1f3a5f;-webkit-print-color-adjust:exact;print-color-adjust:exact;page-break-after:avoid}
+.servico-h b{font-size:12.5px}.servico-h .sub{font-size:10px;color:#555;margin-top:2px}.servico-h .val{font-size:13px;font-weight:700}
+.servico-h .idx{display:inline-block;background:#1f3a5f;color:#fff;border-radius:50%;width:18px;height:18px;text-align:center;line-height:18px;font-size:10px;margin-right:6px}
+.servico-h.total{background:#1f3a5f;color:#fff}.servico-h.total b{color:#fff}
+.servico-h + .itens{margin-top:0}
+/* protocolo de entrega */
+.barra-tela .dica{color:#fff;margin-top:8px;font-size:13px}
+.protocolo .itens td{vertical-align:top}.protocolo .itens td.cc{font-size:10px}.nowrap{white-space:nowrap}
+.recebimento{margin-top:34px;border:1px solid #9aa3b2;border-radius:6px;padding:10px 14px 14px;page-break-inside:avoid}
+.titulo-rec{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#1f3a5f;margin-bottom:34px}
+.campos-rec{display:grid;grid-template-columns:1.3fr 1.1fr 1.2fr;gap:22px;font-size:10.5px;text-align:center;color:#333}
+.linha-dh{font-size:11.5px;white-space:nowrap;margin-bottom:4px}

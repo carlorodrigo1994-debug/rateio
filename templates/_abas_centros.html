@@ -1,0 +1,6 @@
+<nav class="abas">
+  <a href="{{ url_for('centros') }}" class="{{ 'ativo' if request.endpoint=='centros' }}">▦ Cadastro de centros de custo</a>
+  <a href="{{ url_for('centros_energia') }}" class="{{ 'ativo' if request.endpoint=='centros_energia' }}">⚡ Rateio de energia</a>
+  <a href="{{ url_for('centros_agua') }}" class="{{ 'ativo' if request.endpoint=='centros_agua' }}">💧 Rateio de água</a>
+  <a href="{{ url_for('centros_tipo_setor') }}" class="{{ 'ativo' if request.endpoint=='centros_tipo_setor' }}">🩺 Tipo do setor</a>
+</nav>

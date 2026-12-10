@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block h1 %}NF {{ n.numero }} · {{ n.fornecedor }} {% if n.situacao=='pendente' %}<span class="tag amarelo">pendente de revisão</span>{% endif %}{% endblock %}
+{% block acoes %}
+{% if can('gerar') %}<a class="btn" href="{{ url_for('nota_form', nid=n.id) }}">✎ Editar</a>{% endif %}
+<a class="btn" href="{{ url_for('notas') }}">← Notas fiscais</a>
+{% endblock %}
+{% block content %}
+<div class="resumo-rateio card">
+  <div><span>Fornecedor</span><b>{{ n.fornecedor }}</b></div>
+  <div><span>Nota fiscal</span><b>{{ n.numero }} · {{ n.data_emissao|d }}</b></div>
+  <div><span>Categoria</span><b>{{ n.categoria or '—' }}</b></div>
+  <div><span>Valor</span><b class="grande">{{ n.valor|money }}</b></div>
+  <div><span>Vencimento</span><b>{{ n.vencimento|d or '—' }}</b></div>
+  <div><span>Contrato / O.C</span><b>{{ doc_txt(n) }}</b></div>
+  {% if n.obra_id %}<div><span>🏗 Obra</span><b><a href="{{ url_for('obra_ver', oid=n.obra_id) }}">{{ n.obra_nome }}</a></b></div>
+  <div><span>Recurso</span><b>{{ n.recurso_nome or '—' }}</b></div>{% endif %}
+  <div><span>Data do protocolo</span><b>{{ n.data_protocolo|d or '—' }}{% if n.protocolo_codigo %} · <a href="{{ url_for('protocolo_ver', pid=n.protocolo_id) }}">{{ n.protocolo_codigo }}</a>{% endif %}</b></div>
+  <div><span>Lançada por</span><b>{{ n.criado_por }} · {{ n.criado_em|dt }}</b></div>
+</div>
+{% if rateio %}
+<section class="card aba-rateio {{ 'cancelado' if rateio.status=='cancelado' }}" id="aba-rateio">
+  <div class="card-h"><h3>🔀 Rateio {{ rateio.numero }} {% if rateio.status=='cancelado' %}<span class="tag vermelho">cancelado</span>{% else %}<span class="tag verde">emitido</span>{% endif %}</h3>
+    <div class="inline">
+      {% if rateio.status=='emitido' %}<a class="btn primario" href="{{ url_for('rateio_imprimir', rid=rateio.id) }}" target="_blank">🖨 Imprimir rateio</a>{% endif %}
+      <a class="btn" href="{{ url_for('rateio_ver', rid=rateio.id) }}">Abrir rateio (anexos, Excel)</a>
+    </div>
+  </div>
+  <p class="muted pequeno">{% for s in rat_servs %}{{ (s.criterio ~ ' · ') if s.criterio }}{{ s.servico }} — {{ METODOS.get(s.metodo, s.metodo or '') }} · {{ s.valor|money }}{{ ' | ' if not loop.last }}{% endfor %}
+    {% if rateio.competencia %} · competência {{ fmt_comp(rateio.competencia) }}{% endif %} · gerado por {{ rateio.criado_por }} em {{ rateio.criado_em|dt }}
+    {% if n.rateio_auto %}· <i>gerado por esta nota: se a nota for editada, o rateio é atualizado junto (mesmo número)</i>{% endif %}</p>
+</section>
+{% endif %}
+{% if n.descricao %}<div class="alerta info"><b>Descrição:</b> {{ n.descricao }}</div>{% endif %}
+{% if n.obs %}<div class="alerta info"><b>Observação:</b> {{ n.obs }}</div>{% endif %}
+<div class="grid2 larga-esq">
+<section class="card">
+  <div class="card-h"><h3>Centro(s) de custo</h3><span class="muted pequeno">{{ MODO_LABEL.get(n.modo_rateio, '') }}{% if regra %} · regra do serviço {{ regra.criterio or '' }} {{ regra.servico }}{% endif %}</span></div>
+  {% if rat %}
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">%</th><th class="r">Valor (R$)</th></tr></thead>
+    <tbody>{% for r in rat %}<tr><td class="mono">{{ r.cc_codigo }}</td><td>{{ r.cc_nome }}</td><td class="muted">{{ r.unidade }}</td><td class="r mono">{{ r.percentual|pct }}</td><td class="r mono">{{ r.valor|num }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td></td><td>TOTAL ({{ rat|length }} CC)</td><td></td><td class="r mono">{{ rat|sum(attribute='percentual')|pct }}</td><td class="r mono">{{ rat|sum(attribute='valor')|num }}</td></tr></tfoot>
+  </table></div>
+  {% elif n.obra_id %}<p class="muted">Nota de obra — o gasto está na obra <a href="{{ url_for('obra_ver', oid=n.obra_id) }}">{{ n.obra_nome }}</a>; centro de custo é opcional.</p>
+  {% else %}<p class="alerta aviso">Esta nota ainda não tem centro de custo (pendente de revisão). {% if can('gerar') %}<a href="{{ url_for('nota_form', nid=n.id) }}">Informar agora</a>{% endif %}</p>{% endif %}
+</section>
+<div>
+<section class="card" id="arquivos">
+  <h3>📎 Arquivos da nota</h3>
+  {% if arquivos %}<ul class="lista-simples lista-arquivos">
+    {% for a in arquivos %}<li>
+      <a href="{{ url_for('nota_arquivo', aid=a.id) }}" target="_blank">{{ '🧾' if a.arquivo.endswith('.xml') else '📄' }} {{ a.nome_original }}</a>
+      <span class="muted pequeno">{{ (a.tamanho or 0) // 1024 }} KB · {{ a.enviado_por }}</span>
+      {% if can('gerar') %}<form method="post" action="{{ url_for('nota_arquivo_remover', aid=a.id) }}" class="inline" onsubmit="return confirm('Remover este arquivo da nota?')"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn-link perigo" title="Remover">✕</button></form>{% endif %}
+    </li>{% endfor %}
+  </ul>{% else %}<p class="muted pequeno">Nenhum arquivo anexado.</p>{% endif %}
+  {% if n.chave_acesso %}<p class="pequeno muted">Chave de acesso: <span class="mono quebra">{{ n.chave_acesso }}</span></p>{% endif %}
+  {% if can('gerar') %}<form method="post" action="{{ url_for('nota_anexar', nid=n.id) }}" enctype="multipart/form-data" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="file" name="arquivo" multiple required accept=".pdf,.xml,.jpg,.jpeg,.png"><button class="btn">Anexar</button>
+  </form>{% endif %}
+</section>
+<section class="card">
+  <h3>Vínculos</h3>
+  <ul class="lista-simples">
+    <li>Rateio: {% if rateio %}<a href="{{ url_for('rateio_ver', rid=rateio.id) }}">{{ rateio.numero }}</a>{% if rateio.status=='cancelado' %} <span class="tag vermelho">cancelado</span>{% endif %}{% else %}<span class="muted">nenhum</span>{% endif %}</li>
+    <li>Protocolo(s): {% for p in protos %}<a href="{{ url_for('protocolo_ver', pid=p.id) }}">{{ p.codigo }}</a> ({{ p.data_entrega|d }}){{ ', ' if not loop.last }}{% else %}<span class="muted">ainda não protocolada</span>{% endfor %}</li>
+    {% if n.atualizado_em %}<li class="muted pequeno">Última alteração: {{ n.atualizado_por }} · {{ n.atualizado_em|dt }}</li>{% endif %}
+  </ul>
+</section>
+{% if can('cancelar') %}
+<section class="card zona-perigo">
+  <h3>Excluir nota</h3>
+  <p class="muted pequeno">Remove a nota do controle orçamentário. Protocolos já gerados continuam podendo ser reimpressos.</p>
+  <form method="post" action="{{ url_for('nota_excluir', nid=n.id) }}" onsubmit='return confirm({{ ("Excluir a nota " ~ n.numero ~ " de " ~ n.fornecedor ~ "? Não dá para desfazer.")|tojson }})' >
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn perigo">🗑 Excluir nota</button>
+  </form>
+</section>
+{% endif %}
+</div>
+</div>
+{% endblock %}

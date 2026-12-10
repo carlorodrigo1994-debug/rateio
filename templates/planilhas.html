@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block h1 %}Enviar planilhas para o Claude{% endblock %}
+{% block content %}
+<div class="alerta info">Use esta página para mandar planilhas (rateio de água, energia, centros de custo, relatório de notas etc.) direto do computador da empresa.
+  Depois de enviar, <b>é só avisar o Claude na conversa</b> (“enviei a planilha X”). Ele lê o arquivo daqui, mostra antes o que vai mudar e só aplica com a sua aprovação.
+  <b>Nada é alterado no sistema só por enviar.</b></div>
+<form method="post" enctype="multipart/form-data" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="campos">
+    <label class="col2">Arquivo(s) *<input type="file" name="arquivo" multiple required accept=".xlsx,.xls,.xlsm,.csv,.ods,.pdf,.doc,.docx,.txt"></label>
+    <label class="col2">O que é? <small>(opcional)</small><input name="obs" maxlength="500" placeholder="Ex.: rateio de água 2026 do Erasto e Erastinho"></label>
+  </div>
+  <div class="rodape-form"><span class="muted pequeno">Excel, CSV, ODS, PDF ou Word · até 20 MB por envio.</span><button class="btn primario grande">⬆ Enviar</button></div>
+</form>
+<section class="card">
+  <h3>Arquivos recebidos</h3>
+  {% if arquivos %}
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Arquivo</th><th>O que é</th><th>Enviado por</th><th>Quando</th><th class="r">Tamanho</th><th></th></tr></thead>
+    <tbody>{% for a in arquivos %}<tr>
+      <td><a href="{{ url_for('planilha_baixar', arq=a.arquivo) }}">{{ a.nome }}</a></td><td>{{ a.obs }}</td><td>{{ a.por }}</td><td class="nowrap">{{ a.em|dt }}</td>
+      <td class="r mono">{{ (a.tamanho / 1024)|round|int }} KB</td>
+      <td><form method="post" action="{{ url_for('planilha_remover', arq=a.arquivo) }}" onsubmit='return confirm({{ ("Remover " ~ a.nome ~ "?")|tojson }})'><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="x" title="Remover">✕</button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vazio">Nenhum arquivo enviado ainda.</p>{% endif %}
+</section>
+{% endblock %}

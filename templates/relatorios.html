@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block h1 %}Relatórios{% endblock %}
+{% block acoes %}<a class="btn" href="?{{ request.query_string.decode() }}&exportar=1">⬇ Exportar Excel</a>{% endblock %}
+{% block content %}
+<form class="filtros card">
+  <label class="inline-l">Ver por <select name="visao">{% for k, v in VISOES.items() %}<option value="{{ k }}" {{ 'selected' if visao==k }}>{{ v }}</option>{% endfor %}</select></label>
+  <label class="inline-l">De <input type="month" name="de" value="{{ de }}"></label>
+  <label class="inline-l">Até <input type="month" name="ate" value="{{ ate }}"></label>
+  <select name="empresa"><option value="">Todas as empresas</option>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if request.args.empresa==(e.id|string) }}>{{ e.nome }}</option>{% endfor %}</select>
+  <select name="unidade"><option value="">Todas as unidades</option>{% for u in unidades %}<option {{ 'selected' if request.args.unidade==u.nome }}>{{ u.nome }}</option>{% endfor %}</select>
+  <input name="cc" placeholder="Código CC" size="8" value="{{ request.args.cc or '' }}">
+  <button class="btn primario">Gerar</button>
+</form>
+<div class="kpis">
+  <div class="kpi"><span>Total rateado no período</span><strong>{{ total|money }}</strong><small>{{ de|comp }} a {{ ate|comp }} · por competência</small></div>
+  <div class="kpi"><span>Média mensal</span><strong>{{ (total / meses|length)|money }}</strong><small>{{ meses|length }} mês(es)</small></div>
+  <div class="kpi"><span>{{ VISOES[visao] }}s com valor</span><strong>{{ linhas|length }}</strong><small>{% if linhas %}maior: {{ linhas[0].nome|truncate(34) }}{% endif %}</small></div>
+</div>
+<section class="card">
+  {% if linhas %}
+  <div class="tabela-wrap"><table class="tabela compacta rel-tabela">
+    <thead><tr><th>{{ VISOES[visao] }}</th>{% for m in meses %}<th class="r">{{ m[5:] }}/{{ m[2:4] }}</th>{% endfor %}<th class="r">Total</th><th>% do total</th></tr></thead>
+    <tbody>{% for l in linhas %}<tr>
+      <td>{% if visao=='cc' %}<a href="{{ url_for('rateios', cc=l.nome.split(' - ')[0]) }}">{{ l.nome }}</a>{% else %}{{ l.nome }}{% endif %}</td>
+      {% for m in meses %}<td class="r mono">{{ l.meses.get(m)|num if l.meses.get(m) else '—' }}</td>{% endfor %}
+      <td class="r mono"><b>{{ l.total|num }}</b></td>
+      {% set p = 100 * l.total / total if total else 0 %}<td class="nowrap"><span class="barra-pct" style="width:{{ [p * 1.2, 1]|max|round(1) }}px"></span><small>{{ p|pct(2) }}</small></td>
+    </tr>{% endfor %}</tbody>
+    <tfoot><tr><td>TOTAL</td>{% for m in meses %}<td class="r mono">{{ tot_mes[m]|num if tot_mes[m] else '—' }}</td>{% endfor %}<td class="r mono">{{ total|num }}</td><td>100%</td></tr></tfoot>
+  </table></div>
+  {% else %}<p class="vazio">Nenhum rateio emitido no período/filtro.</p>{% endif %}
+  <p class="muted pequeno">Considera apenas rateios emitidos (cancelados ficam de fora), agrupados pela competência da nota.</p>
+</section>
+{% endblock %}

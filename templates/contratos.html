@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block h1 %}Rateios por empresa (serviços / contratos){% endblock %}
+{% block acoes %}<a class="btn" href="{{ url_for('manual_criterios') }}" target="_blank">📘 Manual de critérios</a>{% if can('cadastros') %}<a class="btn primario" href="{{ url_for('contrato_form', empresa=request.args.empresa) }}">＋ Novo serviço</a>{% endif %}{% endblock %}
+{% block content %}
+<form class="filtros card">
+  <input name="busca" placeholder="Empresa, serviço, critério, conta..." value="{{ request.args.busca or '' }}">
+  <select name="empresa"><option value="">Todas as empresas</option>{% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if request.args.empresa==(e.id|string) }}>{{ e.nome }}</option>{% endfor %}</select>
+  <select name="situacao">{% for k, v in [('ativos','Ativos'),('inativos','Inativos'),('todos','Todos')] %}<option value="{{ k }}" {{ 'selected' if request.args.get('situacao','ativos')==k }}>{{ v }}</option>{% endfor %}</select>
+  <label class="check"><input type="checkbox" name="pendentes" value="1" {{ 'checked' if request.args.pendentes }}> só com pendência</label>
+  <button class="btn">Filtrar</button>
+</form>
+<section class="card">
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Empresa</th><th>Crit.</th><th>Serviço</th><th>Conta contábil</th><th class="r">Valor mensal</th><th>Regra de rateio</th><th>Último rateio</th><th></th></tr></thead>
+    <tbody>{% for c in rows %}
+    <tr class="{{ 'inativo' if not c.ativo }}">
+      <td>{% if c.empresa_id %}<a href="{{ url_for('empresa_ver', eid=c.empresa_id) }}">{{ c.empresa_nome }}</a>{% else %}—{% endif %}</td>
+      <td><b>{{ c.criterio or '—' }}</b></td>
+      <td><a href="{{ url_for('contrato_ver', cid=c.id) }}">{{ c.servico or c.fornecedor }}</a>{% if c.pendencia %} <span class="tag amarelo" title="{{ c.pendencia }}">pendência</span>{% endif %}</td>
+      <td>{{ c.conta_contabil or '' }}</td><td class="r mono">{{ c.valor_mensal|money }}</td>
+      <td class="pequeno">{% if c.padrao_nome %}<a href="{{ url_for('padrao_ver', pid=c.padrao_id) }}">📐 {{ c.padrao_nome }}</a>{% else %}{{ METODOS.get(c.metodo) }}{% if c.escopo=='lista' %} · {{ c.n_cc }} CC{% elif c.escopo=='todos' %} · todos os CCs{% else %} · por unidade{% endif %}{% endif %}</td>
+      <td class="muted">{{ c.ultimo|dt if c.ultimo else '—' }}</td>
+      <td class="nowrap">{% if can('gerar') and c.ativo and c.empresa_id %}<a class="btn mini" href="{{ url_for('nota_form', empresa=c.empresa_id, servico=c.id) }}">Lançar nota</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+    <tfoot><tr><td colspan="4">{{ rows|length }} serviço(s)</td><td class="r mono">{{ rows|sum(attribute='valor_mensal')|money }}</td><td colspan="3"></td></tr></tfoot>
+  </table></div>
+</section>
+{% endblock %}

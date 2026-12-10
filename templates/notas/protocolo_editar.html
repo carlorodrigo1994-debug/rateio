@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block h1 %}Editar protocolo {{ p.codigo }}{% endblock %}
+{% block acoes %}<a class="btn" href="{{ url_for('protocolo_ver', pid=p.id) }}">← Voltar</a>{% endblock %}
+{% block content %}
+<form method="post" id="form-prot">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="alerta info">O código <b>{{ p.codigo }}</b> não muda. Ao salvar, os dados das notas são atualizados com o que está lançado hoje — reimprima o protocolo depois.</div>
+  <section class="card">
+    <h3>1. Entrega</h3>
+    <div class="campos">
+      <label>Data de entrega *<input type="date" name="data_entrega" value="{{ dia }}" required></label>
+      <label>Entregue por<input name="entregue_por" value="{{ request.form.entregue_por if request.method=='POST' else (p.entregue_por or '') }}" maxlength="80"></label>
+      <label>Recebido por <small>(em branco = preencher à mão)</small><input name="recebido_por" value="{{ request.form.recebido_por if request.method=='POST' else (p.recebido_por or '') }}" maxlength="80"></label>
+    </div>
+    <p class="muted pequeno">Se mudar a data, a “data do protocolo” das notas deste protocolo muda junto.</p>
+  </section>
+  <section class="card">
+    <div class="card-h"><h3>2. Notas do protocolo</h3><div class="total-nota"><span id="qtd-sel">0</span> marcada(s) · <b id="tot-sel">R$ 0,00</b></div></div>
+    <p class="muted pequeno">Desmarque para <b>retirar</b> uma nota do protocolo.</p>
+    {% macro linha(n, marcada) %}<tr>
+      <td><input type="checkbox" name="nf" value="{{ n.id }}" data-valor="{{ n.valor }}" {{ 'checked' if marcada }}></td>
+      <td>{{ n.data_emissao|d }}</td><td><a href="{{ url_for('nota_ver', nid=n.id) }}" target="_blank">{{ n.numero }}</a></td><td>{{ n.fornecedor }}</td><td>{{ n.categoria or '' }}</td>
+      <td class="r mono">{{ n.valor|money }}</td><td>{{ n.vencimento|d }}</td><td>{{ doc_txt(n) }}</td>
+      <td class="pequeno">{% if n.situacao=='pendente' %}<span class="tag amarelo">pendente</span>{% else %}{{ (n.ccs or ('Obra: ' ~ n.obra_nome if n.obra_nome else ''))|truncate(60) }}{% endif %}</td>
+      <td class="pequeno muted nowrap">{{ n.data_protocolo|d }}</td>
+    </tr>{% endmacro %}
+    {% set cab %}<thead><tr><th></th><th>Emissão</th><th>NF</th><th>Fornecedor</th><th>Categoria</th><th class="r">Valor</th><th>Vencimento</th><th>Contrato/O.C</th><th>Centro(s) de custo</th><th>Data protocolo</th></tr></thead>{% endset %}
+    <div class="tabela-wrap"><table class="tabela compacta">{{ cab }}
+      <tbody>{% for n in do_prot %}{{ linha(n, n.id in marcadas) }}{% endfor %}
+      {% for o in orfas %}<tr class="muted">
+        <td><input type="checkbox" name="manter" value="{{ o.id }}" data-valor="{{ o.valor }}" {{ 'checked' if o.id in manter }}></td>
+        <td>{{ o.emissao }}</td><td>{{ o.numero }}</td><td>{{ o.fornecedor }}</td><td>{{ o.categoria }}</td><td class="r mono">{{ o.valor|money }}</td>
+        <td>{{ o.vencimento }}</td><td>{{ o.doc }}</td><td class="pequeno" colspan="2"><span class="tag">nota excluída do sistema</span></td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <h4 style="margin-top:18px">＋ Incluir outras notas <small class="muted">(notas ainda sem protocolo)</small></h4>
+    {% if outras %}
+    <input type="search" id="filtro-outras" placeholder="Filtrar por fornecedor ou nº da nota..." style="max-width:340px;margin-bottom:8px">
+    <div class="tabela-wrap" style="max-height:340px;overflow:auto"><table class="tabela compacta" id="tab-outras">{{ cab }}
+      <tbody>{% for n in outras %}{{ linha(n, n.id in marcadas) }}{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted pequeno">Não há notas sem protocolo.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h3>3. Colunas que saem no protocolo</h3>
+    <div class="colunas-prot">{% for k, nome in COLUNAS %}<label class="check"><input type="checkbox" name="col" value="{{ k }}" {{ 'checked' if k in cols }}> {{ nome }}</label>{% endfor %}</div>
+    <div class="rodape-form"><a class="btn" href="{{ url_for('protocolo_ver', pid=p.id) }}">Cancelar</a>
+      <button class="btn primario grande">Salvar alterações</button></div>
+  </section>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const chs = Array.from(document.querySelectorAll('input[name=nf], input[name=manter]'));
+  function soma(){ let q = 0, t = 0; chs.forEach(c => { if (c.checked) { q++; t += parseFloat(c.dataset.valor) || 0; } });
+    document.getElementById('qtd-sel').textContent = q; document.getElementById('tot-sel').textContent = 'R$ ' + fmtNum(t, 2); }
+  chs.forEach(c => c.addEventListener('change', soma)); soma();
+  const fi = document.getElementById('filtro-outras');
+  if (fi) fi.addEventListener('input', () => { const v = norm(fi.value);
+    document.querySelectorAll('#tab-outras tbody tr').forEach(tr => tr.hidden = v && !norm(tr.textContent).includes(v) && !tr.querySelector('input').checked); });
+})();
+</script>
+{% endblock %}

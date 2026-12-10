@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block h1 %}{{ ('Centro de custo ' ~ cc.codigo) if cc else 'Novo centro de custo' }}{% endblock %}
+{% block content %}
+<form method="post" class="form">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <section class="card">
+    <h3>Identificação</h3>
+    <div class="campos">
+      <label>Código *<input name="codigo" value="{{ f.codigo or '' }}" required maxlength="20"></label>
+      <label class="col2">Nome *<input name="nome" value="{{ f.nome or '' }}" required maxlength="150"></label>
+      <label>Unidade<select name="unidade_id"><option value="">—</option>{% for u in unidades %}<option value="{{ u.id }}" {{ 'selected' if (f.unidade_id|string)==(u.id|string) }}>{{ u.nome }}</option>{% endfor %}</select></label>
+      <label class="col2">Nome na Planisa (opcional)<input name="nome_planisa" value="{{ f.nome_planisa or '' }}"></label>
+      <label class="check"><input type="checkbox" name="ativo" value="1" {{ 'checked' if f.ativo }}> Ativo</label>
+    </div>
+  </section>
+  <section class="card">
+    <h3>Dimensão em m² (água, limpeza, rateios por área)</h3>
+    <div class="campos">
+      <label>Área crítica (m²)<input name="area_critica" class="ar-calc" value="{{ f.area_critica|num if f.area_critica is number else (f.area_critica or '') }}" inputmode="decimal"></label>
+      <label>Área semicrítica (m²)<input name="area_semicritica" class="ar-calc" value="{{ f.area_semicritica|num if f.area_semicritica is number else (f.area_semicritica or '') }}" inputmode="decimal"></label>
+      <label>Área não crítica (m²)<input name="area_nao_critica" class="ar-calc" value="{{ f.area_nao_critica|num if f.area_nao_critica is number else (f.area_nao_critica or '') }}" inputmode="decimal"></label>
+      <label>Área total (m²)<input name="area_m2" id="area_m2" value="{{ f.area_m2|num if f.area_m2 is number else (f.area_m2 or '') }}" inputmode="decimal"></label>
+      <label class="check col2"><input type="checkbox" name="area_auto" id="area_auto" value="1"> Calcular a área total pela soma das três áreas</label>
+    </div>
+  </section>
+  <section class="card">
+    <h3>Energia elétrica e climatização</h3>
+    <div class="campos">
+      <label>Potência instalada (kW)<input name="potencia_kw" value="{{ f.potencia_kw|num(2) if f.potencia_kw is number else (f.potencia_kw or '') }}" inputmode="decimal"></label>
+      <label>Horas de funcionamento/dia<input name="horas_dia" value="{{ f.horas_dia|num(0) if f.horas_dia is number else (f.horas_dia or '') }}" inputmode="decimal"></label>
+      <label>Dias de funcionamento/mês<input name="dias_mes" value="{{ f.dias_mes|num(0) if f.dias_mes is number else (f.dias_mes or '') }}" inputmode="decimal"></label>
+      <label>Base de água <small>(m³/mês, % ou peso)</small><input name="base_agua" value="{{ f.base_agua|num(4) if f.base_agua is number and f.base_agua else (f.base_agua or '') }}" inputmode="decimal"></label>
+      <label>Nº aparelhos de ar-condicionado<input name="qtd_ar" value="{{ f.qtd_ar if f.qtd_ar is not none else '' }}" inputmode="numeric"></label>
+      <label class="col2">Observação<input name="obs" value="{{ f.obs or '' }}"></label>
+    </div>
+  </section>
+  {% if uso %}<section class="card"><h3>Contratos que usam este centro de custo na tabela</h3><p>{% for c in uso %}<a class="tag" href="{{ url_for('contrato_ver', cid=c.id) }}">{{ c.criterio or '' }} {{ c.fornecedor }}</a> {% endfor %}</p></section>{% endif %}
+  <div class="rodape-form"><a href="{{ url_for('orc_centros') if request.args.volta=='orc' else url_for('centros') }}">Cancelar</a><button class="btn primario grande">Salvar</button></div>
+</form>
+{% if cc %}
+<form method="post" action="{{ url_for('centro_substituir', ccid=cc.id) }}" class="form card"
+      onsubmit="return confirm('Trocar o CC {{ cc.codigo }} pelo escolhido em TODOS os contratos?')">
+  <h3>Substituir este centro de custo nos contratos</h3>
+  <p class="muted pequeno">Use quando o CC foi extinto, renomeado ou unificado com outro. Todas as regras de contrato que usam o {{ cc.codigo }} passam a usar o CC de destino. Os rateios já emitidos não mudam.</p>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="campos">
+    <label class="col2">Novo centro de custo<input name="destino" list="lista-cc-dest" required placeholder="Digite o código ou nome"></label>
+    <label class="check col2"><input type="checkbox" name="somar_area" value="1"> Somar m², kW e ar deste CC no de destino</label>
+    <label class="check col2"><input type="checkbox" name="inativar" value="1" checked> Inativar o {{ cc.codigo }} depois de substituir</label>
+  </div>
+  <datalist id="lista-cc-dest">{% for x in ccs_todos %}<option value="{{ x.codigo }} - {{ x.nome }}">{% endfor %}</datalist>
+  <button class="btn">Substituir nos contratos</button>
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>
+document.getElementById('area_auto').addEventListener('change', e => {
+  if (!e.target.checked) return; let s = 0; document.querySelectorAll('.ar-calc').forEach(i => s += parseNum(i.value)||0);
+  if (s) document.getElementById('area_m2').value = fmtNum(s, 2);
+});
+</script>{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block h1 %}Rateios emitidos{% endblock %}
+{% block acoes %}<a class="btn" href="?{{ request.query_string.decode() }}&exportar=1">⬇ Exportar Excel</a>{% endblock %}
+{% block content %}
+<form class="filtros card">
+  <input name="busca" placeholder="Nº, empresa, NF, serviço..." value="{{ request.args.busca or '' }}">
+  <select name="empresa"><option value="">Todas as empresas</option>
+    {% for e in empresas %}<option value="{{ e.id }}" {{ 'selected' if request.args.empresa==(e.id|string) }}>{{ e.nome }}</option>{% endfor %}</select>
+  <input type="month" name="competencia" value="{{ request.args.competencia or '' }}" title="Competência">
+  <input name="cc" placeholder="Código do CC" value="{{ request.args.cc or '' }}" size="8">
+  <select name="status"><option value="">Todas as situações</option>{% for k, v in [('emitido','Emitidos'),('cancelado','Cancelados')] %}<option value="{{ k }}" {{ 'selected' if request.args.status==k }}>{{ v }}</option>{% endfor %}</select>
+  <button class="btn">Filtrar</button>{% if request.args %}<a href="{{ url_for('rateios') }}">limpar</a>{% endif %}
+</form>
+<section class="card">
+  <p class="muted">{{ total }} rateio(s) · total emitido no filtro: <b>{{ soma|money }}</b></p>
+  {% if rows %}
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Nº</th><th>Emitido em</th><th>Empresa</th><th>NF</th><th>Serviço(s)</th><th>Competência</th><th class="r">Valor</th><th>Por</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}
+    <tr class="{{ 'cancelado' if r.status=='cancelado' }}">
+      <td class="nowrap"><a href="{{ url_for('rateio_ver', rid=r.id) }}"><b>{{ r.numero }}</b></a>{% if r.n_anexos %} <span title="{{ r.n_anexos }} anexo(s)">📎</span>{% endif %}</td><td class="nowrap">{{ r.criado_em|dt }}</td>
+      <td>{{ r.empresa or r.fornecedor }}</td><td>{{ r.nf_numero or '' }}</td>
+      <td class="pequeno">{{ r.servicos or '' }}</td><td>{{ r.competencia|comp }}</td><td class="r mono">{{ r.valor_total|money }}</td>
+      <td class="muted">{{ r.criado_por }}</td>
+      <td class="nowrap">{% if r.status=='cancelado' %}<span class="tag vermelho">cancelado</span>{% else %}<a href="{{ url_for('rateio_imprimir', rid=r.id) }}" target="_blank" title="Imprimir">🖨</a>{% endif %}
+        {% if can('usuarios') %}<a href="{{ url_for('rateio_ver', rid=r.id) }}#apagar" title="Apagar (administrador)" class="lixeira">🗑</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% if paginas > 1 %}<div class="paginacao">{% for p in range(1, paginas+1) %}<a class="{{ 'ativo' if p==pag }}" href="?{{ request.query_string.decode()|replace('pag='~pag,'') }}&pag={{ p }}">{{ p }}</a>{% endfor %}</div>{% endif %}
+  {% else %}<p class="vazio">Nenhum rateio encontrado.</p>{% endif %}
+</section>
+{% endblock %}

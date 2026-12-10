@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block h1 %}Configurações{% endblock %}
+{% block content %}
+<div class="grid2">
+<form method="post" class="form card">
+  <h3>Impresso do rateio</h3>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% for k, rot in chaves %}<label>{{ rot }}<input name="{{ k }}" value="{{ cfg(k) }}"></label>{% endfor %}
+  <button class="btn primario">Salvar</button>
+</form>
+<section class="card">
+  <h3>Unidades</h3>
+  <table class="tabela"><thead><tr><th>Nome · Sigla</th><th class="r">CCs ativos</th></tr></thead><tbody>
+  {% for u in unidades %}<tr><td><form method="post" action="{{ url_for('unidade_salvar') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ u.id }}"><input name="nome" value="{{ u.nome }}"><input name="sigla" value="{{ u.sigla or '' }}" size="10"><button class="btn mini">salvar</button></form></td><td class="r">{{ u.n }}</td></tr>{% endfor %}
+  </tbody></table>
+  <form method="post" action="{{ url_for('unidade_salvar') }}" class="inline" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input name="nome" placeholder="Nova unidade" required><input name="sigla" placeholder="Sigla" size="10"><button class="btn mini">＋ Adicionar</button></form>
+</section>
+</div>
+{% endblock %}

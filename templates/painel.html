@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block h1 %}Painel{% endblock %}
+{% block acoes %}{% if can('gerar') %}<a class="btn primario" href="{{ url_for('nota_form') }}">＋ Lançar nota fiscal</a>{% endif %}{% endblock %}
+{% block content %}
+<div class="kpis">
+  <div class="kpi"><span>Rateios emitidos no mês</span><strong>{{ stats.rateios_mes }}</strong><small>{{ stats.valor_mes|money }}</small></div>
+  <div class="kpi"><span>Empresas · serviços</span><strong>{{ stats.empresas }} · {{ stats.contratos }}</strong><small>{{ stats.valor_contratos|money }} / mês</small></div>
+  <div class="kpi"><span>Centros de custo ativos</span><strong>{{ stats.centros }}</strong><small>{{ stats.area|num }} m² cadastrados</small></div>
+  <a class="kpi {{ 'kpi-vermelho' if atrasadas }}" href="{{ url_for('calendario') }}"><span>Notas atrasadas</span><strong>{{ atrasadas|length }}</strong><small>pelo calendário de emissão</small></a>
+  <a class="kpi {{ 'alerta-kpi' if conf.lancados < conf.total }}" href="{{ url_for('conferencia', competencia=conf.comp) }}"><span>Notas de {{ conf.comp|comp }}</span><strong>{{ conf.lancados }} / {{ conf.total }}</strong>
+    <small>serviços mensais lançados</small><div class="barra"><i style="width:{{ (100*conf.lancados/conf.total)|round|int if conf.total else 0 }}%"></i></div></a>
+</div>
+{% if atrasadas or proximas %}
+<section class="card card-alerta-nf">
+  <div class="card-h"><h3>{% if atrasadas %}⚠ {{ atrasadas|length }} nota(s) atrasada(s) neste mês{% else %}📅 Notas a vencer{% endif %}</h3><a href="{{ url_for('calendario') }}">abrir calendário →</a></div>
+  <ul class="lista-nf">
+  {% for x in atrasadas %}<li class="st-atrasada"><b>{{ x.data.strftime('%d/%m') }}</b> {{ x.c.empresa_nome }} · {{ x.c.servico }} <span class="tag st-atrasada">{{ x.atraso }} dia(s) de atraso</span>
+    {% if can('gerar') %}<a class="btn mini" href="{{ url_for('nota_form', empresa=x.c.empresa_id, servico=x.c.id) }}">Lançar</a>{% endif %}</li>{% endfor %}
+  {% for x in proximas %}<li class="st-proxima"><b>{{ x.data.strftime('%d/%m') }}</b> {{ x.c.empresa_nome }} · {{ x.c.servico }} <span class="tag st-proxima">vence {{ 'hoje' if x.atraso == 0 else 'em ' ~ (-x.atraso) ~ ' dia(s)' }}</span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if vencendo or revisar %}
+<div class="alertas-painel">
+  {% for c in vencendo %}<div class="alerta {{ 'erro' if c.vigencia_fim < hoje_s else 'aviso' }}">📅 Contrato <a href="{{ url_for('contrato_ver', cid=c.id) }}"><b>{{ c.empresa_nome }} · {{ c.servico }}</b></a> {{ 'venceu' if c.vigencia_fim < hoje_s else 'vence' }} em {{ c.vigencia_fim|d }}.</div>{% endfor %}
+  {% if revisar %}<div class="alerta info">🔎 {{ revisar }} regra(s) de rateio sem revisão há mais de 12 meses. <a href="{{ url_for('manual_criterios') }}">Ver manual de critérios</a></div>{% endif %}
+</div>
+{% endif %}
+<div class="grid2">
+  <section class="card">
+    <div class="card-h"><h3>Últimos rateios</h3><a href="{{ url_for('rateios') }}">ver todos →</a></div>
+    {% if ultimos %}
+    <table class="tabela">
+      <thead><tr><th>Nº</th><th>Empresa · NF</th><th>Competência</th><th class="r">Valor</th></tr></thead>
+      <tbody>{% for r in ultimos %}
+        <tr class="{{ 'cancelado' if r.status=='cancelado' }}"><td class="nowrap"><a href="{{ url_for('rateio_ver', rid=r.id) }}">{{ r.numero }}</a></td>
+        <td>{{ r.empresa or r.fornecedor }}{% if r.nf_numero %} <small class="muted">NF {{ r.nf_numero }}</small>{% endif %}</td><td>{{ r.competencia|comp }}</td><td class="r">{{ r.valor_total|money }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% else %}<p class="vazio">Nenhum rateio emitido ainda.</p>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-h"><h3>Pendências de configuração <span class="tag {{ 'amarelo' if pendentes }}">{{ pendentes|length }}</span></h3><a href="{{ url_for('contratos', pendentes=1) }}">ver →</a></div>
+    {% if pendentes %}
+    <ul class="lista-pend">{% for c in pendentes %}
+      <li><a href="{{ url_for('contrato_ver', cid=c.id) }}"><b>{{ c.criterio or '—' }}</b> {{ c.empresa_nome }} · {{ c.servico }}</a><small>{{ c.pendencia }}</small></li>
+    {% endfor %}</ul>
+    {% else %}<p class="vazio">Tudo configurado. ✔</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

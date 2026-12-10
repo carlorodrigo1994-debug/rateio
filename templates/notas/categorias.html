@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block h1 %}Categorias de nota fiscal{% endblock %}
+{% block content %}
+<div class="grid2 larga-esq">
+<section class="card">
+  <p class="muted pequeno">Do que se trata a nota (usadas no lançamento, nos filtros e nos indicadores). Categoria desativada some do lançamento, mas as notas antigas continuam com ela.</p>
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Categoria</th><th class="r">Notas</th><th class="r">Valor total</th><th>Situação</th>{% if can('cadastros') %}<th></th>{% endif %}</tr></thead>
+    <tbody>{% for c in rows %}<tr class="{{ 'cancelado' if not c.ativo }}">
+      <td>{% if can('cadastros') %}<form method="post" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ c.id }}"><input name="nome" value="{{ c.nome }}" maxlength="60" required><button class="btn mini">Salvar</button></form>{% else %}{{ c.nome }}{% endif %}</td>
+      <td class="r"><a href="{{ url_for('notas', categoria=c.id) }}">{{ c.qtd }}</a></td>
+      <td class="r mono">{{ c.total|money }}</td>
+      <td>{% if c.ativo %}<span class="tag verde">ativa</span>{% else %}<span class="tag">inativa</span>{% endif %}</td>
+      {% if can('cadastros') %}<td><form method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ c.id }}"><button class="btn mini" name="acao" value="alternar">{{ 'Desativar' if c.ativo else 'Reativar' }}</button></form></td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% if can('cadastros') %}
+<section class="card">
+  <h3>Nova categoria</h3>
+  <form method="post" class="form"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Nome<input name="nome" maxlength="60" required placeholder="Ex.: Locação"></label>
+    <button class="btn primario">Adicionar</button>
+  </form>
+</section>
+{% endif %}
+</div>
+{% endblock %}

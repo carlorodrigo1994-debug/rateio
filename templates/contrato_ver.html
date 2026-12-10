@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block h1 %}{{ (c.criterio ~ ' · ') if c.criterio }}{{ c.servico or c.fornecedor }}{% if not c.ativo %} <span class="tag">inativo</span>{% endif %}{% endblock %}
+{% block acoes %}
+{% if can('gerar') and c.ativo and c.empresa_id %}<a class="btn primario" href="{{ url_for('nota_form', empresa=c.empresa_id, servico=c.id) }}">＋ Lançar nota</a>{% endif %}
+{% if can('cadastros') %}<a class="btn" href="{{ url_for('contrato_form', cid=c.id) }}">✎ Editar serviço e regra</a>
+<a class="btn" href="{{ url_for('contrato_form', copiar=c.id) }}" title="Criar outro serviço (de qualquer empresa) partindo deste">⧉ Duplicar serviço</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% if c.pendencia %}<div class="alerta aviso"><b>Pendência:</b> {{ c.pendencia }}</div>{% endif %}
+{% if padrao %}<div class="alerta info">📐 Este serviço usa o rateio padrão <a href="{{ url_for('padrao_ver', pid=padrao.id) }}"><b>{{ padrao.nome }}</b></a>{% if padrao.tipo_nome %} (tipo de custo: {{ padrao.tipo_nome }}){% endif %}. Para mudar a divisão, edite o rateio padrão — vale para todos os serviços ligados a ele.</div>{% endif %}
+{% if origem %}<div class="alerta info">🔗 Este serviço usa a <b>mesma regra</b> de <a href="{{ url_for('contrato_ver', cid=origem.id) }}">{{ origem.empresa_nome }} · {{ (origem.criterio ~ ' ') if origem.criterio }}{{ origem.servico }}</a>. Para mudar a divisão, altere a regra lá ou edite este serviço e escolha "Copiar regra".</div>{% endif %}
+{% if dependentes %}<div class="alerta info">🔗 A regra deste serviço também é usada por:
+  {% for d in dependentes %}<a href="{{ url_for('contrato_ver', cid=d.id) }}">{{ d.empresa_nome }} · {{ (d.criterio ~ ' ') if d.criterio }}{{ d.servico }}</a>{{ ', ' if not loop.last }}{% endfor %}.</div>{% endif %}
+<div class="resumo-rateio card">
+  <div><span>Empresa</span><b>{% if c.empresa_id %}<a href="{{ url_for('empresa_ver', eid=c.empresa_id) }}">{{ c.empresa_nome }}</a>{% else %}—{% endif %}</b></div>
+  <div><span>Conta contábil</span><b>{{ c.conta_contabil or '—' }}</b></div>
+  <div><span>Valor mensal</span><b>{{ c.valor_mensal|money }}</b></div>
+  <div><span>Reajuste</span><b>{{ c.mes_reajuste or '—' }} {{ c.indice_reajuste or '' }}</b></div>
+  <div><span>CNPJ</span><b>{{ c.empresa_cnpj or '—' }}</b></div>
+  <div><span>Vigência</span><b>{{ c.vigencia_inicio|d or '—' }} a {{ c.vigencia_fim|d or '—' }}</b></div>
+  <div><span>Regra</span><b>{{ METODOS.get(metodo_ef) }}{% if origem %} 🔗{% endif %}</b></div>
+  <div><span>Abrangência</span><b>{% if padrao %}{{ padrao.nome.split(' · ')[-1] if ' · ' in padrao.nome else ESCOPOS.get(escopo_ef) }}{% else %}{{ ESCOPOS.get(escopo_ef) }}{% endif %}</b></div>
+</div>
+{% if c.objeto or c.obs %}<div class="card"><p>{% if c.objeto %}<b>Objeto:</b> {{ c.objeto }}<br>{% endif %}{% if c.obs %}<b>Observação:</b> {{ c.obs }}{% endif %}</p></div>{% endif %}
+<section class="card">
+  <div class="card-h"><h3>Simulação do rateio</h3>
+    <form class="inline"><label>Valor R$ <input name="valor" value="{{ valor|num }}" size="12" inputmode="decimal"></label><button class="btn mini">Calcular</button></form>
+  </div>
+  {% for a in avisos %}<div class="alerta aviso">{{ a }}</div>{% endfor %}
+  {% if itens %}
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">{{ BASE_LABEL.get(metodo_ef) }}</th><th class="r">% do rateio</th><th class="r">Valor (R$)</th></tr></thead>
+    <tbody>{% for i in itens %}<tr><td class="mono">{{ i.cc_codigo }}</td><td>{{ i.cc_nome }}{% if i.descricao and i.descricao|lower != i.cc_nome|lower %}<small class="muted"> · {{ i.descricao }}</small>{% endif %}</td><td class="muted">{{ i.unidade }}</td>
+      <td class="r mono muted">{{ i.base|num(4 if metodo_ef=='percentual' else 2) }}</td><td class="r mono"><b>{{ i.percentual|pct }}</b></td><td class="r mono">{{ i.valor|num }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td></td><td>TOTAL ({{ itens|length }} CC)</td><td></td><td class="r mono">{{ itens|sum(attribute='base')|num }}</td><td class="r mono">{{ itens|sum(attribute='percentual')|pct }}</td><td class="r mono">{{ itens|sum(attribute='valor')|num }}</td></tr></tfoot>
+  </table></div>
+  {% if can('cadastros') and metodo_ef != 'percentual' and not origem %}
+  <form method="post" action="{{ url_for('contrato_converter', cid=c.id) }}" class="rodape-form" onsubmit="return confirm('Congelar estes percentuais como regra fixa deste contrato? Mudanças futuras de m²/kW/ar não vão mais afetar este contrato.')">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <span class="muted pequeno">Quer travar esta distribuição como percentuais fixos?</span>
+    <button class="btn mini">Converter em % fixo</button>
+  </form>{% endif %}
+  {% else %}<p class="vazio">Sem centros de custo na regra. {% if can('cadastros') %}<a href="{{ url_for('contrato_form', cid=c.id) }}">Configurar agora</a>{% endif %}</p>{% endif %}
+</section>
+<section class="card">
+  <h3>Rateios emitidos deste serviço</h3>
+  {% if hist %}<table class="tabela"><thead><tr><th>Nº</th><th>Emitido</th><th>NF</th><th>Competência</th><th class="r">Valor do serviço</th></tr></thead><tbody>
+  {% for r in hist %}<tr class="{{ 'cancelado' if r.status=='cancelado' }}"><td><a href="{{ url_for('rateio_ver', rid=r.id) }}">{{ r.numero }}</a></td><td>{{ r.criado_em|dt }}</td><td>{{ r.nf_numero or '' }}</td><td>{{ r.competencia|comp }}</td><td class="r mono">{{ r.valor_servico|money }}</td></tr>{% endfor %}
+  </tbody></table>{% else %}<p class="vazio">Nenhum rateio emitido ainda.</p>{% endif %}
+</section>
+{% endblock %}

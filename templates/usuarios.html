@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block h1 %}Usuários{% endblock %}
+{% block acoes %}<a class="btn primario" href="{{ url_for('usuario_form') }}">＋ Novo usuário</a>{% endblock %}
+{% block content %}
+<section class="card">
+  <table class="tabela">
+    <thead><tr><th>Nome</th><th>Login</th><th>Perfil</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
+    <tbody>{% for u in rows %}<tr class="{{ 'inativo' if not u.ativo }}"><td>{{ u.nome }}</td><td class="mono">{{ u.login }}</td><td><span class="tag {{ 'azul' if u.perfil=='admin' }}">{{ PERFIS[u.perfil] }}</span></td>
+      <td>{{ 'Ativo' if u.ativo else 'Bloqueado' }}{% if u.trocar_senha %} <span class="tag amarelo">troca de senha pendente</span>{% endif %}</td><td class="muted">{{ u.ultimo_acesso|dt or 'nunca' }}</td>
+      <td><a href="{{ url_for('usuario_form', uid=u.id) }}">✎ editar</a></td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+<section class="card"><h3>Perfis de acesso</h3>
+<ul class="perfis"><li><b>Operador</b>: gera, imprime e consulta rateios; vê contratos e centros de custo.</li>
+<li><b>Gestor</b>: tudo do operador, mais cadastrar e editar contratos e centros de custo e cancelar rateios.</li>
+<li><b>Administrador</b>: tudo do gestor, mais gerenciar usuários, ver a auditoria e alterar as configurações.</li></ul></section>
+{% endblock %}

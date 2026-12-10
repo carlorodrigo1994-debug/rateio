@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block h1 %}Gerar protocolo de entrega{% endblock %}
+{% block acoes %}<a class="btn" href="{{ url_for('protocolos') }}">← Protocolos</a>{% endblock %}
+{% block content %}
+<form class="filtros card" method="get">
+  <label class="inline-l">Data do protocolo <input type="date" name="data" value="{{ dia }}" onchange="this.form.submit()"></label>
+  <button class="btn">Buscar notas</button>
+  <span class="muted pequeno">Lista as notas lançadas com esta “data do protocolo”.</span>
+</form>
+<form method="post" id="form-prot">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="data" value="{{ dia }}">
+  <section class="card">
+    <div class="card-h"><h3>1. Notas de {{ dia|d }}</h3><div class="total-nota"><span id="qtd-sel">0</span> marcada(s) · <b id="tot-sel">R$ 0,00</b></div></div>
+    {% if nfs %}
+    <div class="tabela-wrap"><table class="tabela compacta">
+      <thead><tr><th><input type="checkbox" id="marca-todas" title="Marcar/desmarcar todas"></th><th>Emissão</th><th>NF</th><th>Fornecedor</th><th>Categoria</th><th class="r">Valor</th><th>Vencimento</th><th>Contrato/O.C</th><th>Centro(s) de custo</th><th></th></tr></thead>
+      <tbody>{% for n in nfs %}<tr>
+        <td><input type="checkbox" name="nf" value="{{ n.id }}" data-valor="{{ n.valor }}" {{ 'checked' if n.id in marcadas }}></td>
+        <td>{{ n.data_emissao|d }}</td><td><a href="{{ url_for('nota_ver', nid=n.id) }}" target="_blank">{{ n.numero }}</a></td><td>{{ n.fornecedor }}</td><td>{{ n.categoria or '' }}</td>
+        <td class="r mono">{{ n.valor|money }}</td><td>{{ n.vencimento|d }}</td><td>{{ doc_txt(n) }}</td>
+        <td class="pequeno">{% if n.situacao=='pendente' %}<span class="tag amarelo">pendente</span>{% else %}{{ (n.ccs or '')|truncate(60) }}{% endif %}</td>
+        <td class="nowrap">{% if n.protocolo_codigo %}<span class="tag" title="Já saiu neste protocolo">já no {{ n.protocolo_codigo }}</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="muted pequeno">Notas que já saíram em outro protocolo vêm desmarcadas. Se marcar, ela passa a apontar para o protocolo novo.</p>
+    {% else %}<p class="vazio">Nenhuma nota com data de protocolo {{ dia|d }}. Ao lançar a nota, o campo “Data do protocolo” define em qual dia ela será entregue.</p>{% endif %}
+  </section>
+  {% if nfs %}
+  <section class="card">
+    <h3>2. Colunas que saem no protocolo</h3>
+    <div class="colunas-prot">{% for k, nome in COLUNAS %}<label class="check"><input type="checkbox" name="col" value="{{ k }}" {{ 'checked' if k in cols }}> {{ nome }}</label>{% endfor %}</div>
+    <p class="muted pequeno">A escolha fica guardada para o seu usuário.</p>
+    <h3>3. Entrega</h3>
+    <div class="campos">
+      <label>Entregue por<input name="entregue_por" value="{{ request.form.entregue_por or user.nome }}" maxlength="80"></label>
+      <label>Recebido por <small>(deixe em branco para preencher à mão)</small><input name="recebido_por" value="{{ request.form.recebido_por or '' }}" maxlength="80"></label>
+    </div>
+    <div class="rodape-form"><span class="muted pequeno">O protocolo recebe um código sequencial ({{ dia[:4] }}-0001, {{ dia[:4] }}-0002...) e fica no histórico para reimpressão.</span>
+      <button class="btn primario grande">Gerar protocolo</button></div>
+  </section>
+  {% endif %}
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const chs = Array.from(document.querySelectorAll('input[name=nf]')), todas = document.getElementById('marca-todas');
+  function soma(){ let q = 0, t = 0; chs.forEach(c => { if (c.checked) { q++; t += parseFloat(c.dataset.valor) || 0; } });
+    document.getElementById('qtd-sel').textContent = q; document.getElementById('tot-sel').textContent = 'R$ ' + fmtNum(t, 2);
+    if (todas) todas.checked = q === chs.length && q > 0; }
+  chs.forEach(c => c.addEventListener('change', soma));
+  if (todas) todas.addEventListener('change', () => { chs.forEach(c => c.checked = todas.checked); soma(); });
+  soma();
+})();
+</script>
+{% endblock %}

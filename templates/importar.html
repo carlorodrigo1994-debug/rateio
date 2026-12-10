@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block h1 %}Importar planilha da Planisa{% endblock %}
+{% block content %}
+<div class="grid2">
+<form method="post" enctype="multipart/form-data" class="form card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h3>1. Envie a planilha de coleta</h3>
+  <label>Arquivo Excel (.xlsx)<input type="file" name="arquivo" accept=".xlsx,.xlsm" required></label>
+  <label class="check"><input type="checkbox" name="somar_area" value="1" checked> Na planilha de Criticidade, atualizar também a área total (soma das três áreas)</label>
+  <button class="btn primario">Analisar planilha</button>
+  <p class="muted pequeno">Nada é alterado neste passo. Na próxima tela você vê tudo o que vai mudar e só então confirma.</p>
+</form>
+<section class="card">
+  <h3>Planilhas aceitas</h3>
+  <ul class="perfis">{% for k, v in TIPOS.items() %}<li>{{ v }}</li>{% endfor %}</ul>
+  <p class="muted pequeno">Use o arquivo no formato da Planisa ("Relatório de Coleta - Estatística"), sem mudar os cabeçalhos.
+  O sistema reconhece sozinho o tipo de planilha. Liga cada linha ao centro de custo pelo <b>código</b> (Energia) ou pelo <b>nome</b> (demais).
+  Linhas que ele não conseguir ligar aparecem para você escolher o centro de custo ou criar um novo.</p>
+  <p class="muted pequeno">Os centros de custo que não estão na planilha continuam como estão. Os rateios já emitidos não mudam.</p>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block h1 %}Obras{% endblock %}
+{% block acoes %}{% if can('gerar') %}<a class="btn primario" href="{{ url_for('nota_form', obra='sim') }}">＋ Lançar nota de obra</a>{% endif %}{% endblock %}
+{% block content %}
+<div class="alerta info">Cadastre aqui as <b>obras</b> e os <b>recursos</b> (de onde vem o dinheiro: recurso próprio, emenda parlamentar, convênio...). No <b>Lançar nota fiscal</b>, marque <b>🏗 Nota de obra</b> e escolha a obra e o recurso — o gasto aparece aqui automaticamente.</div>
+{% set tot_prev = obras|selectattr('valor_previsto')|sum(attribute='valor_previsto') %}
+<div class="kpis">
+  <div class="kpi"><span>Obras em andamento</span><strong>{{ obras|selectattr('ativo')|selectattr('situacao','equalto','andamento')|list|length }}</strong><small>de {{ obras|length }} cadastradas</small></div>
+  <div class="kpi"><span>Gasto total em obras</span><strong>{{ obras|sum(attribute='gasto')|money }}</strong><small>{{ obras|sum(attribute='n_notas') }} nota(s)</small></div>
+  <div class="kpi"><span>Previsto (obras com valor)</span><strong>{{ tot_prev|money }}</strong><small>soma do valor previsto</small></div>
+</div>
+
+<section class="card">
+  <div class="card-h"><h3>Obras</h3></div>
+  {% if obras %}
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Obra</th><th>Unidade</th><th>Situação</th><th class="r">Previsto</th><th class="r">Gasto (notas)</th><th style="width:180px">Execução</th><th class="r">Notas</th>{% if can('cadastros') %}<th></th>{% endif %}</tr></thead>
+    <tbody>{% for o in obras %}
+    <tr class="{{ 'inativo' if not o.ativo }}">
+      <td><a href="{{ url_for('obra_ver', oid=o.id) }}"><b>{{ o.nome }}</b></a>{% if o.descricao %}<br><small class="muted">{{ o.descricao }}</small>{% endif %}</td>
+      <td>{{ o.unidade_nome or '—' }}</td>
+      <td>{% if not o.ativo %}<span class="tag">inativa</span>{% elif o.situacao=='concluida' %}<span class="tag verde">concluída</span>{% else %}<span class="tag azul">em andamento</span>{% endif %}</td>
+      <td class="r mono">{{ o.valor_previsto|money if o.valor_previsto else '—' }}</td>
+      <td class="r mono"><b>{{ o.gasto|money }}</b></td>
+      <td>{% if o.valor_previsto %}{% set pc = o.gasto / o.valor_previsto * 100 %}<div class="barra-empilhada" title="{{ pc|num(1) }}% do previsto"><i class="{{ 'be-b' if pc > 100 else 'be-a' }}" style="width:{{ [pc, 100]|min|round(2) }}%"></i></div><small class="{{ 'txt-erro' if pc > 100 else 'muted' }}">{{ pc|num(1) }}% do previsto{{ ' — passou!' if pc > 100 }}</small>{% else %}<small class="muted">sem valor previsto</small>{% endif %}</td>
+      <td class="r">{{ o.n_notas }}</td>
+      {% if can('cadastros') %}<td><a class="btn mini" href="?editar_obra={{ o.id }}#form-obra">✎</a></td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vazio">Nenhuma obra cadastrada ainda.</p>{% endif %}
+  {% if can('cadastros') %}
+  {% set eo = (obras|selectattr('id','equalto',editar_obra)|first) if editar_obra else None %}
+  <form method="post" class="form-inline-card" id="form-obra">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="tipo" value="obra"><input type="hidden" name="id" value="{{ eo.id if eo else '' }}">
+    <h4>{{ 'Editar obra: ' ~ eo.nome if eo else '＋ Nova obra' }}</h4>
+    <div class="campos">
+      <label class="col2">Nome da obra *<input name="nome" required maxlength="150" value="{{ eo.nome if eo else '' }}" placeholder="Ex.: Reforma do Centro Cirúrgico"></label>
+      <label>Unidade<select name="unidade_id"><option value="">—</option>{% for u in unidades %}<option value="{{ u.id }}" {{ 'selected' if eo and eo.unidade_id==u.id }}>{{ u.nome }}</option>{% endfor %}</select></label>
+      <label>Valor previsto (R$)<input name="valor_previsto" inputmode="decimal" value="{{ (eo.valor_previsto|num) if eo and eo.valor_previsto else '' }}" placeholder="opcional"></label>
+      <label class="col2">Descrição<input name="descricao" maxlength="500" value="{{ (eo.descricao or '') if eo else '' }}"></label>
+      <label>Situação<select name="situacao">{% for k, v in SITUACOES.items() %}<option value="{{ k }}" {{ 'selected' if eo and eo.situacao==k }}>{{ v }}</option>{% endfor %}</select></label>
+      <label>Ativa<select name="ativo"><option value="1">Sim</option><option value="0" {{ 'selected' if eo and not eo.ativo }}>Não (some do lançamento)</option></select></label>
+    </div>
+    <div class="inline">{% if eo %}<a href="{{ url_for('obras') }}">cancelar</a>{% endif %}<button class="btn primario">{{ 'Salvar obra' if eo else 'Cadastrar obra' }}</button></div>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card" id="recursos">
+  <div class="card-h"><h3>Recursos (fonte do dinheiro)</h3></div>
+  {% if recursos %}
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Recurso</th><th class="r">Valor do recurso</th><th class="r">Utilizado</th><th class="r">Saldo</th><th class="r">Notas</th>{% if can('cadastros') %}<th></th>{% endif %}</tr></thead>
+    <tbody>{% for r in recursos %}
+    <tr class="{{ 'inativo' if not r.ativo }}">
+      <td><b>{{ r.nome }}</b>{% if not r.ativo %} <span class="tag">inativo</span>{% endif %}{% if r.descricao %}<br><small class="muted">{{ r.descricao }}</small>{% endif %}</td>
+      <td class="r mono">{{ r.valor_previsto|money if r.valor_previsto else '—' }}</td>
+      <td class="r mono"><b>{{ r.gasto|money }}</b></td>
+      <td class="r mono">{% if r.valor_previsto %}<span class="{{ 'txt-erro' if r.valor_previsto - r.gasto < 0 }}">{{ (r.valor_previsto - r.gasto)|money }}</span>{% else %}—{% endif %}</td>
+      <td class="r">{{ r.n_notas }}</td>
+      {% if can('cadastros') %}<td><a class="btn mini" href="?editar_recurso={{ r.id }}#form-recurso">✎</a></td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vazio">Nenhum recurso cadastrado ainda.</p>{% endif %}
+  {% if can('cadastros') %}
+  {% set er = (recursos|selectattr('id','equalto',editar_recurso)|first) if editar_recurso else None %}
+  <form method="post" class="form-inline-card" id="form-recurso">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="tipo" value="recurso"><input type="hidden" name="id" value="{{ er.id if er else '' }}">
+    <h4>{{ 'Editar recurso: ' ~ er.nome if er else '＋ Novo recurso' }}</h4>
+    <div class="campos">
+      <label class="col2">Nome do recurso *<input name="nome" required maxlength="150" value="{{ er.nome if er else '' }}" placeholder="Ex.: Recurso próprio, Emenda parlamentar 2026, Convênio SESA"></label>
+      <label>Valor do recurso (R$)<input name="valor_previsto" inputmode="decimal" value="{{ (er.valor_previsto|num) if er and er.valor_previsto else '' }}" placeholder="opcional"></label>
+      <label>Ativo<select name="ativo"><option value="1">Sim</option><option value="0" {{ 'selected' if er and not er.ativo }}>Não</option></select></label>
+      <label class="col3">Descrição<input name="descricao" maxlength="500" value="{{ (er.descricao or '') if er else '' }}" placeholder="Ex.: nº da emenda, convênio, prazo de prestação de contas"></label>
+    </div>
+    <div class="inline">{% if er %}<a href="{{ url_for('obras') }}#recursos">cancelar</a>{% endif %}<button class="btn primario">{{ 'Salvar recurso' if er else 'Cadastrar recurso' }}</button></div>
+  </form>
+  {% endif %}
+</section>
+
+{% if can('cadastros') %}
+<section class="card">
+  <h3>⬆ Enviar planilhas de controle de obras</h3>
+  <p class="muted pequeno">Já tem o controle das obras em Excel? Envie aqui as planilhas. Depois avise o Claude na conversa: ele lê os arquivos, mostra antes o que vai cadastrar (obras, recursos e notas) e só grava com a sua aprovação.</p>
+  <form method="post" action="{{ url_for('planilhas_enviar') }}" enctype="multipart/form-data" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="voltar" value="obras">
+    <input type="file" name="arquivo" multiple required accept=".xlsx,.xls,.xlsm,.csv,.ods,.pdf">
+    <input name="obs" value="Controle de obras" maxlength="500" size="30">
+    <button class="btn primario">⬆ Enviar</button>
+  </form>
+  <p class="pequeno"><a href="{{ url_for('planilhas_enviar') }}">Ver planilhas já enviadas</a></p>
+</section>
+{% endif %}
+{% if cruz %}
+<section class="card">
+  <h3>Gasto por obra × recurso</h3>
+  {% set rec_usados = recursos|selectattr('n_notas')|list %}
+  <div class="tabela-wrap"><table class="tabela compacta">
+    <thead><tr><th>Obra</th>{% for r in rec_usados %}<th class="r">{{ r.nome }}</th>{% endfor %}<th class="r">Sem recurso</th><th class="r">Total</th></tr></thead>
+    <tbody>{% for o in obras if o.n_notas %}<tr><td>{{ o.nome }}</td>
+      {% for r in rec_usados %}{% set v = cruz|selectattr('obra_id','equalto',o.id)|selectattr('recurso_id','equalto',r.id)|sum(attribute='v') %}<td class="r mono">{{ v|money if v else '—' }}</td>{% endfor %}
+      {% set sr = cruz|selectattr('obra_id','equalto',o.id)|selectattr('recurso_id','none')|sum(attribute='v') %}<td class="r mono">{{ sr|money if sr else '—' }}</td>
+      <td class="r mono"><b>{{ o.gasto|money }}</b></td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

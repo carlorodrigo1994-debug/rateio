@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block h1 %}Rateios padrão (por tipo de custo e unidade){% endblock %}
+{% block acoes %}{% if can('cadastros') %}<a class="btn primario" href="{{ url_for('padrao_form') }}">＋ Novo rateio padrão</a>{% endif %}{% endblock %}
+{% block content %}
+<div class="alerta info">
+  O <b>rateio padrão</b> define <b>como</b> um tipo de custo é dividido numa unidade (ou conjunto de unidades): ex. <i>Energia elétrica · Erastinho</i>, <i>Vácuo e ar comprimido · Erasto + Erastinho</i>, <i>Gases medicinais · Irati</i>.
+  Os <b>serviços das empresas</b> (Copel, Soldamil...) apenas <b>usam</b> um rateio padrão — mudou a regra aqui, todos os serviços ligados acompanham.
+</div>
+<form class="filtros card">
+  <select name="tipo"><option value="">Todos os tipos de custo</option>{% for t in tipos %}<option value="{{ t.id }}" {{ 'selected' if request.args.tipo==(t.id|string) }}>{{ t.nome }}</option>{% endfor %}</select>
+  <select name="unidade"><option value="">Todas as unidades</option>{% for u in unidades %}<option value="{{ u.id }}" {{ 'selected' if request.args.unidade==(u.id|string) }}>{{ u.nome }}</option>{% endfor %}</select>
+  <select name="situacao">{% for k, v in [('ativos','Ativos'),('inativos','Inativos'),('todos','Todos')] %}<option value="{{ k }}" {{ 'selected' if request.args.get('situacao','ativos')==k }}>{{ v }}</option>{% endfor %}</select>
+  <button class="btn">Filtrar</button>{% if request.args %}<a href="{{ url_for('padroes') }}">limpar</a>{% endif %}
+</form>
+<section class="card">
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Rateio padrão</th><th>Abrangência</th><th>Critério</th><th>Centros de custo</th><th>Serviços que usam</th></tr></thead>
+    {% for tnome, grupo in rows|groupby('tipo_nome') %}
+    <tbody>
+      <tr class="linha-empresa"><td colspan="5"><b>{{ tnome or 'Sem tipo' }}</b></td></tr>
+      {% for p in grupo %}
+      <tr class="{{ 'inativo' if not p.ativo }}">
+        <td><a href="{{ url_for('padrao_ver', pid=p.id) }}"><b>{{ p.nome }}</b></a>{% if p.pendencia %} <span class="tag amarelo" title="{{ p.pendencia }}">pendência</span>{% endif %}{% if not p.ativo %} <span class="tag">inativo</span>{% endif %}</td>
+        <td>{{ p.abrangencia }}</td>
+        <td class="pequeno">{{ METODOS.get(p.metodo) }}</td>
+        <td class="pequeno">{% if p.escopo == 'lista' %}{{ p.n_lista }} escolhido(s){% else %}todos da abrangência{% if p.so_assistencial %} <span class="tag azul">só assistenciais</span>{% endif %}{% endif %}</td>
+        <td class="pequeno">{% for s in servs if s.padrao_id == p.id %}<a href="{{ url_for('contrato_ver', cid=s.id) }}">{{ s.empresa }} · {{ (s.criterio ~ ' ') if s.criterio }}{{ s.servico }}</a>{{ '; ' if not loop.last }}{% else %}<span class="muted">nenhum</span>{% endfor %}</td>
+      </tr>{% endfor %}
+    </tbody>
+    {% else %}<tbody><tr><td colspan="5" class="vazio">Nenhum rateio padrão com esses filtros.</td></tr></tbody>{% endfor %}
+  </table></div>
+</section>
+{% if sem_padrao %}
+<section class="card">
+  <h3>Serviços ativos ainda sem rateio padrão <small class="muted">({{ sem_padrao|length }})</small></h3>
+  <p class="muted pequeno">Continuam funcionando com a regra própria. Para padronizar, edite o serviço e escolha “Usar um rateio padrão”.</p>
+  <ul class="lista-simples">{% for s in sem_padrao %}<li><a href="{{ url_for('contrato_ver', cid=s.id) }}">{{ s.empresa }} · {{ (s.criterio ~ ' ') if s.criterio }}{{ s.servico }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="card">
+  <h3>Tipos de custo</h3>
+  <div class="lista-dias">{% for t in tipos %}
+    {% if can('cadastros') %}<form method="post" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="acao" value="renomear_tipo"><input type="hidden" name="id" value="{{ t.id }}"><input name="nome" value="{{ t.nome }}" size="{{ [t.nome|length, 10]|max }}"><button class="btn mini" title="Salvar nome">✓</button></form>
+    {% else %}<span class="tag">{{ t.nome }}</span>{% endif %}
+  {% endfor %}</div>
+  {% if can('cadastros') %}<form method="post" class="inline" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="acao" value="novo_tipo"><input name="nome" placeholder="Novo tipo de custo (ex.: Nitrogênio)" size="34" maxlength="80"><button class="btn">＋ Adicionar tipo</button></form>{% endif %}
+</section>
+{% endblock %}

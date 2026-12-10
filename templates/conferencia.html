@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block h1 %}Conferência mensal{% endblock %}
+{% block acoes %}<a class="btn" href="?competencia={{ comp }}&exportar=1">⬇ Exportar Excel</a>{% endblock %}
+{% block content %}
+<form class="filtros card navmes">
+  <a class="btn" href="?competencia={{ anterior }}">‹ {{ anterior|comp }}</a>
+  <input type="month" name="competencia" value="{{ comp }}" onchange="this.form.submit()">
+  <a class="btn" href="?competencia={{ proximo }}">{{ proximo|comp }} ›</a>
+  <span class="muted">Quais serviços já tiveram a nota lançada na competência <b>{{ comp|comp }}</b>.</span>
+</form>
+<div class="kpis">
+  <div class="kpi"><span>Serviços com nota lançada</span><strong>{{ res.lancados }} / {{ linhas|length }}</strong><small>ativos no cadastro</small></div>
+  <div class="kpi {{ 'alerta-kpi' if res.faltam }}"><span>Mensais sem nota</span><strong>{{ res.faltam }}</strong><small>com valor mensal cadastrado</small></div>
+  <div class="kpi"><span>Valor lançado</span><strong>{{ res.valor|money }}</strong><small>referência mensal {{ res.ref|money }}</small></div>
+</div>
+<section class="card">
+  <div class="tabela-wrap"><table class="tabela">
+    <thead><tr><th>Empresa</th><th>Crit.</th><th>Serviço</th><th class="r">Valor mensal ref.</th><th>Situação</th><th>Rateio · NF</th><th class="r">Lançado</th><th></th></tr></thead>
+    <tbody>{% for x in linhas %}{% set c = x.c %}
+    <tr>
+      <td>{{ c.empresa_nome }}</td><td><b>{{ c.criterio or '' }}</b></td>
+      <td><a href="{{ url_for('contrato_ver', cid=c.id) }}">{{ c.servico }}</a></td>
+      <td class="r mono">{{ c.valor_mensal|money if c.valor_mensal else '—' }}</td>
+      <td class="nowrap">{% if x.lanc %}<span class="status-ok">✔ lançado</span>{% elif c.valor_mensal %}<span class="status-falta">● falta lançar</span>{% else %}<span class="muted">sob demanda</span>{% endif %}</td>
+      <td class="pequeno">{% for r in x.lanc %}<a href="{{ url_for('rateio_ver', rid=r.id) }}">{{ r.numero }}</a> · NF {{ r.nf_numero or '—' }}<br>{% endfor %}</td>
+      <td class="r mono">{{ x.total|money if x.lanc else '' }}{% if x.dif is not none %}<br><small class="{{ 'txt-erro' if x.dif > 0 else 'muted' }}" title="diferença em relação ao valor mensal cadastrado">{{ '+' if x.dif > 0 }}{{ x.dif|pct(1) }} vs ref.</small>{% endif %}</td>
+      <td>{% if not x.lanc and can('gerar') and c.empresa_id %}<a class="btn mini" href="{{ url_for('nota_form', empresa=c.empresa_id, servico=c.id) }}">Lançar</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

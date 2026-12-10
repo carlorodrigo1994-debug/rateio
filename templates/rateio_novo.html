@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block h1 %}Lançar nota e gerar rateio{% endblock %}
+{% block content %}
+<form method="post" id="form-rateio" class="gerar" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <section class="card">
+    <h3>1. Empresa e nota fiscal</h3>
+    <div class="campos">
+      <label class="col2">Empresa
+        <input id="busca-emp" placeholder="Digite para filtrar..." autocomplete="off">
+        <select name="empresa_id" id="empresa" required>
+          <option value="">Selecione a empresa...</option>
+          {% for e in empresas %}<option value="{{ e.id }}" data-busca="{{ e.nome }} {{ e.cnpj or '' }}" {{ 'selected' if (form.empresa_id|string)==(e.id|string) }}>{{ e.nome }} ({{ e.n_serv }} serviço{{ 's' if e.n_serv != 1 }})</option>{% endfor %}
+        </select>
+      </label>
+      <label>Nº da nota fiscal *<input name="nf_numero" value="{{ form.nf_numero or '' }}" required placeholder="Ex.: 12345"></label>
+      <label>Data de emissão da NF<input type="date" name="nf_data" value="{{ form.nf_data or '' }}"></label>
+      <label>Competência<input type="month" name="competencia" value="{{ form.competencia or '' }}" required></label>
+      <label class="col3">Observação (sai no impresso)<input name="observacao" value="{{ form.observacao or '' }}" maxlength="300"></label>
+      <label class="col3">Anexar a nota fiscal <small>(opcional · PDF, foto ou XML da NF-e · até 20 MB)</small><input type="file" name="arquivo" multiple accept=".pdf,.png,.jpg,.jpeg,.xml,application/pdf,image/*"></label>
+    </div>
+    {% if form.mostrar_dup %}<label class="check alerta aviso"><input type="checkbox" name="confirma_dup" value="1"> Emitir mesmo assim (sei que já existe rateio para esta NF)</label>{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h3>2. Serviços cobrados nesta nota</h3><span class="muted pequeno">Marque o(s) serviço(s) e informe o valor de cada um conforme a NF.</span></div>
+    <div id="servicos"><p class="vazio">Selecione a empresa.</p></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h3>3. Conferência do rateio</h3><div class="total-nota">Total da nota: <b id="total-nota">R$ 0,00</b></div></div>
+    <div id="preview"><p class="vazio">Os rateios aparecem aqui, um para cada serviço.</p></div>
+    <div class="rodape-form">
+      <span class="muted pequeno">Ao emitir, o rateio recebe um número, fica salvo no histórico e pode ser impresso para anexar à NF.</span>
+      <button class="btn primario grande" id="btn-emitir" disabled>Emitir rateio</button>
+    </div>
+  </section>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const SEL = {{ sel|tojson }}, VAL = {{ valores|tojson }};
+  const emp = document.getElementById('empresa'), busca = document.getElementById('busca-emp'),
+        box = document.getElementById('servicos'), prev = document.getElementById('preview'),
+        btn = document.getElementById('btn-emitir'), totalEl = document.getElementById('total-nota');
+  const opts = Array.from(emp.options).slice(1);
+  busca.addEventListener('input', () => {
+    const t = norm(busca.value); let p = null;
+    opts.forEach(o => { const ok = !t || norm(o.dataset.busca).includes(t); o.hidden = !ok; if (ok && !p) p = o; });
+    if (t && p && (!emp.value || emp.selectedOptions[0].hidden)) { emp.value = p.value; carregar(); }
+  });
+  emp.addEventListener('change', carregar);
+
+  async function carregar(){
+    prev.innerHTML = '<p class="vazio">Os rateios aparecem aqui, um para cada serviço.</p>'; btn.disabled = true; totalEl.textContent = 'R$ 0,00';
+    if (!emp.value) { box.innerHTML = '<p class="vazio">Selecione a empresa.</p>'; return; }
+    const d = await (await fetch(`{{ url_for('api_servicos', eid=0) }}`.replace('/0/', `/${emp.value}/`))).json();
+    if (!d.servicos.length) { box.innerHTML = '<p class="vazio">Esta empresa não tem serviços cadastrados.</p>'; return; }
+    const unico = d.servicos.length === 1;
+    box.innerHTML = `<div class="tabela-wrap"><table class="tabela servicos-nota"><thead><tr><th></th><th>Crit.</th><th>Serviço</th><th>Conta contábil</th><th>Regra</th><th class="r">Valor mensal ref.</th><th class="r" style="width:170px">Valor nesta NF (R$)</th></tr></thead><tbody>` +
+      d.servicos.map(s => {
+        const marcado = unico || SEL.includes(String(s.id));
+        const v = VAL[String(s.id)] ?? (marcado && s.valor_mensal ? fmtNum(s.valor_mensal, 2) : '');
+        return `<tr class="${marcado ? 'sel' : ''}"><td><input type="checkbox" name="servico" value="${s.id}" ${marcado ? 'checked' : ''}></td>
+          <td><b>${esc(s.criterio)}</b></td><td>${esc(s.servico)}${s.pendencia ? ' <span class="tag amarelo" title="'+esc(s.pendencia)+'">pendência</span>' : ''}</td>
+          <td>${esc(s.conta)}</td><td class="pequeno muted">${esc(s.metodo)}</td><td class="r mono muted">${fmtNum(s.valor_mensal,2)}</td>
+          <td><input name="valor_${s.id}" class="r valor-serv" data-id="${s.id}" data-ref="${s.valor_mensal}" inputmode="decimal" value="${esc(v)}" ${marcado ? '' : 'disabled'} placeholder="0,00"></td></tr>`;
+      }).join('') + '</tbody></table></div>';
+    box.querySelectorAll('input[name=servico]').forEach(ch => ch.addEventListener('change', () => {
+      const inp = box.querySelector(`input[name=valor_${ch.value}]`), tr = ch.closest('tr');
+      inp.disabled = !ch.checked; tr.classList.toggle('sel', ch.checked);
+      if (ch.checked && !inp.value && parseFloat(inp.dataset.ref) > 0) inp.value = fmtNum(parseFloat(inp.dataset.ref), 2);
+      if (ch.checked) inp.focus();
+      simular();
+    }));
+    let t; box.querySelectorAll('.valor-serv').forEach(i => i.addEventListener('input', () => { clearTimeout(t); t = setTimeout(simular, 350); }));
+    simular();
+  }
+
+  async function simular(){
+    const marcados = Array.from(box.querySelectorAll('input[name=servico]:checked'));
+    if (!marcados.length) { prev.innerHTML = '<p class="vazio">Marque pelo menos um serviço.</p>'; btn.disabled = true; totalEl.textContent = 'R$ 0,00'; return; }
+    let html = '', total = 0, ok = true;
+    for (const ch of marcados) {
+      const val = box.querySelector(`input[name=valor_${ch.value}]`).value, v = parseNum(val);
+      const d = await (await fetch(`{{ url_for('api_simular') }}?contrato_id=${ch.value}&valor=${encodeURIComponent(val)}`)).json();
+      const c = d.contrato;
+      if (!(v > 0)) ok = false; else total += v;
+      if (!d.itens.length) ok = false;
+      html += `<div class="bloco-servico"><div class="bloco-h"><div><span class="tag azul">${esc(c.criterio || 'serviço')}</span> <b>${esc(c.servico)}</b>
+               <small class="muted"> · conta ${esc(c.conta || '—')} · ${esc(c.metodo)}</small></div><b class="mono">${v > 0 ? 'R$ ' + fmtNum(v, 2) : 'informe o valor'}</b></div>`;
+      html += (c.pendencia ? `<div class="alerta aviso"><b>Pendência:</b> ${esc(c.pendencia)}</div>` : '') + d.avisos.map(a => `<div class="alerta aviso">${esc(a)}</div>`).join('');
+      if (!d.itens.length) { html += '<p class="vazio">Este serviço ainda não tem centros de custo na regra de rateio.</p></div>'; continue; }
+      let sp = 0, sv = 0;
+      html += `<div class="tabela-wrap"><table class="tabela compacta"><thead><tr><th>Código</th><th>Centro de custo</th><th>Unidade</th><th class="r">% do rateio</th><th class="r">Valor (R$)</th></tr></thead><tbody>` +
+        d.itens.map(i => { sp += i.percentual; sv += i.valor;
+          return `<tr><td class="mono">${esc(i.cc_codigo)}</td><td>${esc(i.cc_nome)}</td><td class="muted">${esc(i.unidade)}</td><td class="r mono">${fmtNum(i.percentual,4)}%</td><td class="r mono">${v>0 ? fmtNum(i.valor,2) : '—'}</td></tr>`; }).join('') +
+        `</tbody><tfoot><tr><td></td><td>SUBTOTAL (${d.itens.length} CC)</td><td></td><td class="r mono">${fmtNum(sp,4)}%</td><td class="r mono">${v>0 ? fmtNum(sv,2) : '—'}</td></tr></tfoot></table></div></div>`;
+    }
+    prev.innerHTML = html;
+    totalEl.textContent = 'R$ ' + fmtNum(total, 2);
+    btn.disabled = !ok;
+  }
+  if (emp.value) carregar();
+})();
+</script>
+{% endblock %}
